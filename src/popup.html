@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行の半分マスク GPU</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 0; padding: 12px; width: 280px; background: #f6f4ef; color: #222; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  button { display: block; width: 100%; margin: 0; padding: 8px; font-size: 14px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #111; }
+  button:active { background: #eee; }
+  .note { font-size: 12px; color: #555; margin: 4px 0; }
+  .pad { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-areas: ". up ." "left . right" ". down ."; gap: 4px; margin: 4px 0 8px; }
+  .pad [data-dir=up] { grid-area: up; } .pad [data-dir=left] { grid-area: left; }
+  .pad [data-dir=right] { grid-area: right; } .pad [data-dir=down] { grid-area: down; }
+  .pad button.on { background: #111; color: #fff; border-color: #111; }
+  #full { margin: 8px 0; }
+  .row { margin: 5px 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .row > span { min-width: 8em; }
+  input[type=number] { width: 4.5em; }
+  fieldset { margin: 8px 0; padding: 4px 8px; }
+</style>
+</head>
+<body>
+<h1>行の半分マスク GPU</h1>
+<p id="status" class="note"></p>
+<div class="pad" role="radiogroup" aria-label="操作（矢印キーでも）">
+  <button type="button" tabindex="-1" role="radio" data-cov="top" data-dir="up">上半分</button>
+  <button type="button" tabindex="-1" role="radio" data-cov="off" data-dir="left">オフ</button>
+  <button type="button" tabindex="-1" role="radio" data-cov="full" data-dir="right">オン</button>
+  <button type="button" tabindex="-1" role="radio" data-cov="bottom" data-dir="down">下半分</button>
+</div>
+<p class="note">オンは全行をまるごと、上半分と下半分は 1 行ごとに交互に覆います。矢印キーでも選べます。</p>
+<button id="full" type="button">全画面で縞を出す</button>
+<p class="note">全画面は、縞の下のページを操作できません。どこかを 1 回クリックすると終わります（Esc でも）。</p>
+<div class="row"><span>マスクの割合 (%)</span><input type="number" id="ratio" min="50" max="90"></div>
+<h2>縞の設定</h2>
+<div class="row">
+  <label><input type="radio" name="mode" value="0"> 白黒</label>
+  <label><input type="radio" name="mode" value="1"> 二色</label>
+  <input type="color" id="ca"> <input type="color" id="cb">
+</div>
+<div class="row"><span>A の幅 (px)</span><input type="number" id="wa" min="1" max="200">
+  <span style="min-width:0">B の幅</span><input type="number" id="wb" min="1" max="200"></div>
+<div class="row"><span>速さ (px/秒)</span><input type="number" id="speed" min="0" max="200">
+  <select id="dir"><option value="0">角度の向き</option><option value="1">その反対</option></select></div>
+<div class="row"><span>角度 (°)</span><input type="number" id="angle" min="0" max="359">
+  <label><input type="checkbox" id="aa"> アンチエイリアス</label></div>
+<div class="row"><span>濃さ (%)</span><input type="number" id="alpha" min="5" max="100"></div>
+<fieldset>
+  <legend><label><input type="checkbox" id="rot"> 回転</label></legend>
+  <div class="row"><span>回転の速さ (°/秒)</span><input type="number" id="rotSpeed" min="0" max="90" step="0.1">
+    <select id="rotCw"><option value="1">時計回り</option><option value="0">反時計回り</option></select></div>
+</fieldset>
+<fieldset>
+  <legend>ゆっくりランダムに変化</legend>
+  <div class="row">
+    <label><input type="checkbox" id="rndFlow"> 流れの速さ</label>
+    <label><input type="checkbox" id="rndRot"> 回転の速さ</label>
+    <label><input type="checkbox" id="rndWander"> うろつき</label>
+  </div>
+</fieldset>
+<p class="note">ショートカット: Alt+Shift+W でオンオフ、Alt+Shift+Q で上半分と下半分の入れ替え、Alt+Shift+Z で全画面。変えるには about:addons の歯車から「拡張機能のショートカットを管理」。</p>
+<script src="engine.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

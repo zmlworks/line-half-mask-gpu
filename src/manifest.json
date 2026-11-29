@@ -1,0 +1,78 @@
+{
+  "manifest_version": 3,
+  "name": "行の半分マスク GPU",
+  "version": "0.1.0",
+  "description": "横書きの文章で、行の上半分と下半分を交互に、回転しながら流れる縞で覆います。縞は一枚の板で、動きは transform のアニメーションだけ（毎フレームの JavaScript なし）。全画面モードもあります。試作です。",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "line.half.mask.gpu@kofu.com",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  },
+  "permissions": [
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "96": "icon96.png",
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "行の半分マスク GPU",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "scripts": [
+      "engine.js",
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "engine.js",
+        "lines.js",
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "commands": {
+    "toggle-mask": {
+      "suggested_key": {
+        "default": "Alt+Shift+W"
+      },
+      "description": "マスクのオンオフ"
+    },
+    "swap-parity": {
+      "suggested_key": {
+        "default": "Alt+Shift+Q"
+      },
+      "description": "上半分と下半分を入れ替え"
+    },
+    "fullscreen": {
+      "suggested_key": {
+        "default": "Alt+Shift+Z"
+      },
+      "description": "全画面モードのオンオフ"
+    }
+  }
+}

@@ -1,0 +1,179 @@
+// 行の位置の測定（行の半分マスク ライトの行の分け方と同じ）。
+// collectLines: 本文の文字から、横書きの行の四角（ビューポート座標）を、DOM 順に通しの行番号つきで返す。
+// bands: 行ごとの上半分／下半分（割合 ratio）を、範囲 view の中の四角にして返す。
+(() => {
+  if (globalThis.LineHalfMaskLines) return;
+  const INLINE_DISPLAY = /^(inline|contents|ruby)/;
+  const SKIP_TAGS = new Set([
+    "SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "SELECT",
+    "OPTION", "SVG", "CANVAS", "VIDEO", "AUDIO", "IMG", "RT", "RP"
+  ]);
+  let own = () => false; // 自分の重ねの中の要素かどうか
+
+  function isSkippedElement(el) {
+    if (!el || own(el)) return true;
+    if (SKIP_TAGS.has(el.tagName)) return true;
+    const st = getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return true;
+    const wm = st.writingMode || "";
+    if (wm.indexOf("vertical") !== -1) return true;
+    return false;
+  }
+
+  // 行を数える「箱」は、inline 系（inline・inline-block・inline-flex など）をまたいだ先の、最初の block 系の祖先。
+  // flex や grid の子は block 系になるので、それぞれが別の箱になる。
+  // clip は、overflow が visible でない祖先の四角の重なり（ビューポートは含めない）。
+  // 要素ごとに一度だけ調べて、同じ走査の中で使い回す。
+  function boxInfo(el, cache) {
+    let r = cache.get(el);
+    if (r) return r;
+    const doc = document.documentElement;
+    if (!el || el === doc) {
+      r = { box: el, clip: null };
+    } else {
+      const st = getComputedStyle(el);
+      const host = el.getRootNode && el.getRootNode().host;
+      const up = boxInfo(el.parentElement || host || doc, cache);
+      let clip = up.clip;
+      if (st.overflowX !== "visible" || st.overflowY !== "visible") {
+        const cr = el.getBoundingClientRect();
+        clip = clip
+          ? { left: Math.max(clip.left, cr.left), top: Math.max(clip.top, cr.top), right: Math.min(clip.right, cr.right), bottom: Math.min(clip.bottom, cr.bottom) }
+          : { left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom };
+      }
+      r = { box: INLINE_DISPLAY.test(st.display) ? up.box : el, clip };
+    }
+    cache.set(el, r);
+    return r;
+  }
+
+  // 行の四角を、祖先の clip と測る範囲 v で切ったもの。
+  function visibleBox(line, v) {
+    const c = line.clip;
+    const left = Math.max(line.left, c ? c.left : -Infinity, v.left);
+    const top = Math.max(line.top, c ? c.top : -Infinity, v.top);
+    const right = Math.min(line.right, c ? c.right : Infinity, v.right);
+    const bottom = Math.min(line.bottom, c ? c.bottom : Infinity, v.bottom);
+    return { left, top, right, bottom };
+  }
+
+  function sameLine(a, b) {
+    const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    const minH = Math.min(a.bottom - a.top, b.bottom - b.top);
+    return minH > 0 && overlap > minH * 0.5;
+  }
+
+  // 横に離れすぎていない（行の高さ以内）こと。別の段や別の列の文字を一行にしない。
+  function nearLine(a, b) {
+    const gap = Math.max(b.left - a.right, a.left - b.right);
+    return gap <= Math.min(a.bottom - a.top, b.bottom - b.top);
+  }
+
+  // 同じ箱の四角を、縦に半分以上重なり、横に近いものだけ一行にまとめる。
+  // DOM 順に並んでいるので、直前の数行だけ見れば足りる。
+  function clusterLines(rects) {
+    const lines = [];
+    for (const r of rects) {
+      if (!(r.width > 0 && r.height > 0)) continue;
+      let hit = null;
+      for (let i = lines.length - 1; i >= 0 && i >= lines.length - 4; i--) {
+        if (sameLine(lines[i], r) && nearLine(lines[i], r)) { hit = lines[i]; break; }
+      }
+      if (hit) {
+        hit.top = Math.min(hit.top, r.top);
+        hit.bottom = Math.max(hit.bottom, r.bottom);
+        hit.left = Math.min(hit.left, r.left);
+        hit.right = Math.max(hit.right, r.right);
+      } else {
+        lines.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right, el: r.el || null, clip: r.clip || null });
+      }
+    }
+    return lines;
+  }
+
+  // 行番号。DOM 順に一つずつ増やす。直前の行と同じ視覚行にあって右にある箱（flex や表の横並び）は同じ番号にする。
+  function numberRows(lines) {
+    let row = -1, prev = null;
+    for (const l of lines) {
+      if (!(prev && sameLine(prev, l) && l.left >= prev.left)) row += 1;
+      l.row = row;
+      prev = l;
+    }
+    return lines;
+  }
+
+  function collectTextNodes(from, out) {
+    const walker = document.createTreeWalker(from, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        if (n.nodeType === 1) {
+          if (isSkippedElement(n)) return NodeFilter.FILTER_REJECT;
+          if (n.shadowRoot) collectTextNodes(n.shadowRoot, out);
+          return NodeFilter.FILTER_SKIP;
+        }
+        if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    let n;
+    while ((n = walker.nextNode())) out.push(n);
+  }
+
+  function collectLinesIn() {
+    if (!document.body) return [];
+    const nodes = [];
+    collectTextNodes(document.body, nodes);
+    const cache = new Map();
+    const groups = new Map();
+    const range = document.createRange();
+    for (const node of nodes) {
+      const el = node.parentElement || (node.getRootNode && node.getRootNode().host);
+      if (!el || own(el)) continue;
+      const info = boxInfo(el, cache);
+      const c = info.clip;
+      // 幅や高さが 2px 未満の枠に閉じ込められた文字（読み上げ用の隠し文字など）は行に数えない。
+      if (c && (c.right - c.left < 2 || c.bottom - c.top < 2)) continue;
+      range.selectNodeContents(node);
+      let list;
+      try { list = range.getClientRects(); } catch (_) { continue; }
+      let rects = groups.get(info.box);
+      if (!rects) groups.set(info.box, rects = []);
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        if (r.width <= 0 || r.height <= 0) continue;
+        rects.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height, el, clip: c });
+      }
+    }
+    const lines = [];
+    for (const rects of groups.values()) {
+      for (const l of clusterLines(rects)) lines.push(l);
+    }
+    return numberRows(lines);
+  }
+
+  function collectLines(isOwn) {
+    own = isOwn || (() => false);
+    return collectLinesIn();
+  }
+
+  // coverage: top は 1 行目の上半分から、bottom は 1 行目の下半分から交互。full は全行。
+  function bands(lines, view, coverage, ratio) {
+    const out = [];
+    const frac = ratio / 100;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const row = line.row != null ? line.row : i;
+      const part = coverage === "full" ? "full" : ((row % 2 === 0) === (coverage === "bottom") ? "bottom" : "top");
+      const h = line.bottom - line.top;
+      const top = part === "bottom" ? line.top + h * (1 - frac) : line.top;
+      const bottom = part === "top" ? line.top + h * frac : line.bottom;
+      const v = visibleBox(line, view);
+      const t = Math.max(top, v.top), b = Math.min(bottom, v.bottom);
+      const l = Math.max(line.left, v.left), r = Math.min(line.right, v.right);
+      if (b - t < 0.5 || r - l < 0.5) continue;
+      out.push({ top: t, left: l, height: b - t, width: r - l });
+    }
+    return out;
+  }
+
+  globalThis.LineHalfMaskLines = { collectLines, bands };
+})();
