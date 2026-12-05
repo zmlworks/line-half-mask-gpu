@@ -31,11 +31,33 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 
 ![ポップアップ](screenshots/popup.png)
 
+
+## Gesturefy から使う
+
+[Gesturefy](https://github.com/Robbendebiene/Gesturefy) のコマンド「他のアドオンにメッセージを送る」（英語では Send message to other add-on）で、いま見ているタブのマスクを操作できます。ジェスチャーを 3 つ作り、それぞれ次のようにします。
+
+1. Gesturefy の設定でジェスチャーを追加し、コマンドに **他のアドオンにメッセージを送る** を選びます。
+2. **アドオン ID** に `line.half.mask.gpu@kofu.com` を入れます（`about:debugging` に出る内部 UUID ではなく、この ID です）。
+3. **メッセージをパース** をオンにします。
+4. **メッセージ** に、そのジェスチャーの役割に応じて次のどれかを入れます。
+
+| 動き | メッセージ |
+| --- | --- |
+| 上下モードの開始と終了 | `{"cmd":"half"}` |
+| 上下の入れ替え（半面のマスクが出ているとき） | `{"cmd":"swap"}` |
+| 行全体（文字全部）のマスクの開始と終了 | `{"cmd":"full"}` |
+
+- **half**: オフ、または行全体のマスクのときは、半面のマスクを始めます（直前に使っていた上半分／下半分。まだ一度も半面を使っていなければ、1 行目の下半分から交互）。すでに半面のマスクが出ていれば、終了します。
+- **swap**: 半面のマスクが出ているときだけ、上半分と下半分を入れ替えます。オフや行全体のときは何もしません。
+- **full**: 行全体（十字の「オン」と同じ、各行をまるごと覆う）の開始と終了です。半面のマスクが出ていても、行全体に切り替えます。
+
+メッセージは、文字列の `half` / `swap` / `full` だけでも同じ動きです（「メッセージをパース」がオフのとき向け）。Gesturefy 以外のアドオンから届いたメッセージは受けません。
+
 ## インストール（一時的な読み込み）
 
 署名のない試作なので、公開版の Firefox には常設できません。Firefox のパソコン版で、次の「一時的なアドオンの読み込み」で試せます。
 
-1. [Releases](https://github.com/zmlworks/line-half-mask-gpu/releases) の `line-half-mask-gpu-0.1.0.zip` を、好きなフォルダーに**展開**します（このリポジトリを使うなら `src/` がそれです）。
+1. [Releases](https://github.com/zmlworks/line-half-mask-gpu/releases) の `line-half-mask-gpu-0.2.0.zip` を、好きなフォルダーに**展開**します（このリポジトリを使うなら `src/` がそれです）。
 2. Firefox のアドレス欄に `about:debugging#/runtime/this-firefox` と入れて開きます。
 3. 「一時的なアドオンを読み込む」を押し、展開したフォルダーの `manifest.json` を選びます。
 4. ツールバーにボタンが出ます。使うタブでボタンを押して十字から選びます（拡張を入れる前から開いていたタブも、そのまま使えます）。
@@ -47,11 +69,15 @@ Firefox を終了すると外れるので、使うたびに 3 をやりなおし
 ```
 node tests/engine.mjs     # 縞の計算（47）
 node tests/lines.mjs      # 行の窓の計算（8）
+node tests/cmds.mjs       # 半面・全行の開始/終了と入れ替え（15）
+node tests/external.mjs   # Gesturefy からの外部メッセージ（15）
 node tests/test.mjs       # Playwright の Firefox で、動きと画素（44）
 node tests/popup.mjs      # 設定の画面（11）
 tests/e2e.sh              # web-ext で本物の拡張として読み込み、ショートカットと本物のクリックで確認
 node tests/shots.mjs      # 見た目の画面写真
 ```
+
+Gesturefy からの 3 つのコマンド（`half` / `swap` / `full`。JSON と文字列、Gesturefy 以外は無視、swap は半面のときだけ）は `tests/cmds.mjs` と `tests/external.mjs` で確認しています。
 
 主な確認（`tests/test.mjs`）:
 

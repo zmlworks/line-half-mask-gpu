@@ -6,7 +6,7 @@
   if (globalThis.__lhmg) return;
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
   const Z = "2147483647", COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
-  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", fs = false;
+  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false;
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0;
 
@@ -146,6 +146,7 @@
   // ---- 操作 ----
   function setCoverage(v) {
     coverage = COVER.includes(v) ? v : "off";
+    if (coverage === "top" || coverage === "bottom") lastHalf = coverage;
     if (coverage !== "off") last = coverage;
     if (coverage === "off") { if (!fs) stopPlate(); }
     else if (!host) startPlate();
@@ -160,6 +161,8 @@
     if (m.type === "set") setCoverage(m.coverage);
     else if (m.type === "toggle") setCoverage(coverage === "off" ? last : "off");
     else if (m.type === "swap") setCoverage(coverage === "top" ? "bottom" : coverage === "bottom" ? "top" : last === "top" ? "bottom" : "top");
+    else if (m.type === "half") setCoverage(coverage === "top" || coverage === "bottom" ? "off" : lastHalf);
+    else if (m.type === "full") setCoverage(coverage === "full" ? "off" : "full");
     else if (m.type === "fullscreen") setFs(m.on == null ? !fs : m.on);
     return Promise.resolve(state());
   }

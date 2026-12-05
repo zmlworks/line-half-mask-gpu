@@ -21,3 +21,23 @@ async function toTab(msg) {
 
 api.commands.onCommand.addListener((name) => { if (SHORTCUTS[name]) toTab(SHORTCUTS[name]); });
 api.runtime.onMessage.addListener((m) => (m && m.type === "cmd" ? toTab(m.cmd) : undefined));
+
+// Gesturefy（「他のアドオンにメッセージを送る」）からの操作。送り主が Gesturefy のときだけ受け、いまのタブへ同じ命令を渡す。
+const GESTUREFY = "{506e023c-7f2b-40a3-8066-bc5deb40aebe}";
+function extCmd(m) {
+  if (typeof m === "string") {
+    m = m.trim();
+    if (m.charAt(0) === "{") { try { m = JSON.parse(m); } catch (_) { return m; } }
+    else return m;
+  }
+  return m && typeof m.cmd === "string" ? m.cmd.trim() : "";
+}
+api.runtime.onMessageExternal.addListener((m, sender) => {
+  if (!sender || sender.id !== GESTUREFY) return;
+  const cmd = extCmd(m);
+  if (cmd === "half") return toTab({ type: "half" });
+  if (cmd === "full") return toTab({ type: "full" });
+  if (cmd === "swap") {
+    return toTab({ type: "get" }).then((st) => (st && (st.coverage === "top" || st.coverage === "bottom") ? toTab({ type: "swap" }) : st || null));
+  }
+});
