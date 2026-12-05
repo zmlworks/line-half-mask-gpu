@@ -30,7 +30,7 @@
     };
   }
 
-  // ---- ゆっくりランダム（StripeWander と同じ形の波。各 3 つの正弦波の和を tanh で整える）----
+  // ---- ゆっくりランダム（StripeWander と同じ形の波。各 3 つの正弦波の和。swing で設定値の倍率にする）----
   function rng(seed) {
     let a = seed >>> 0;
     return () => {
@@ -43,18 +43,20 @@
   }
   const AMAX = 57 * Math.PI / 180;                       // 縦からの最大の傾き（水平からは 33° 以上）
   const AMP = [0.50, 0.32, 0.18];
-  const shape = (u) => (u <= -1 ? -1 : u >= 1 ? 1 : Math.tanh(2.5 * u) / Math.tanh(2.5));
+  // ゆっくりランダム: 波 w（-1〜1）を、設定値 S に対する倍率（-1.5〜1.5）にする。tanh で 0 付近を素早く通り抜け、ふだんは ±1 付近（S 付近）にいる。
+  // 0 を通るときの速さは S・SW・w' で、なめらか（値も傾きも連続）。S = 0 なら 0 のまま。
+  const SW = 8, SA = 0.75, SG = 1.4;
+  const swing = (w) => { w = clamp(w * SG, -1, 1); return Math.tanh(SW * w) * (SA + (1.5 - SA) * Math.abs(w)); };
   function makeWave(r, per) {
     const ph = per.map(() => r() * 2 * Math.PI);
     return (t) => clamp(AMP.reduce((s, a, i) => s + a * Math.sin(2 * Math.PI * t / per[i] + ph[i]), 0), -1, 1);
   }
-  function makeWaves(seed, k = 1) {
+  function makeWaves(seed) {
     const r = rng(seed);
     const flow = makeWave(r, [37, 53, 79]), rot = makeWave(r, [43, 67, 97]);
     const px = makeWave(r, [41, 63, 89]), py = makeWave(r, [47, 71, 97]);
     return {
-      flow: (t) => 20 * k * shape(flow(t)),               // CSS px/秒（k はデバイス画素から CSS px への倍率）
-      rot: (t) => 5 * shape(rot(t)),                      // 度/秒
+      flow, rot,                                          // -1〜1
       pivot(t, w, h) {                                    // 画面の端から 8% 内側の長方形の中
         const mx = Math.max(w * 0.08, 8), my = Math.max(h * 0.08, 8);
         return [mx + Math.max(0, w - 2 * mx) * (0.5 + 0.5 * px(t)), my + Math.max(0, h - 2 * my) * (0.5 + 0.5 * py(t))];
@@ -79,11 +81,11 @@
 
   // 時間を進めながら、角度 a（CSS の回転。時計回りが正）、軸 (px, py)、折り返す前の流れの量 f を持つ。cfg は scale 済み。
   function createSim(cfg, vw, vh, seed) {
-    const P = cfg.wa + cfg.wb, W = makeWaves(seed, cfg.k), wander = cfg.rndWander && cfg.rot, st = start(seed);
+    const P = cfg.wa + cfg.wb, W = makeWaves(seed), wander = cfg.rndWander && cfg.rot, st = start(seed);
     const s = { t: 0, psi: Math.asin(st.a / AMAX), f: 0 }, ang = (psi) => AMAX * Math.sin(psi);
     const pivot = (t) => (wander ? W.pivot(t, vw, vh) : [vw / 2, vh / 2]);
-    const omega = (t) => (cfg.rot ? st.rot * (cfg.rotSpeed + (cfg.rndRot ? W.rot(t) : 0)) * Math.PI / 180 / AMAX : 0);    // ψ の速さ
-    const speed = (t) => st.flow * (cfg.speed + (cfg.rndFlow ? W.flow(t) : 0));
+    const omega = (t) => (cfg.rot ? st.rot * cfg.rotSpeed * (cfg.rndRot ? swing(W.rot(t)) : 1) * Math.PI / 180 / AMAX : 0);    // ψ の速さ
+    const speed = (t) => st.flow * cfg.speed * (cfg.rndFlow ? swing(W.flow(t)) : 1);
     return {
       P, wander, vw, vh, cfg,
       sample() { const p = pivot(s.t); return { t: s.t, a: ang(s.psi), px: p[0], py: p[1], f: s.f }; },
@@ -108,8 +110,8 @@
   function chunk(sim, seconds) {
     const { P, cfg, wander } = sim;
     const varying = cfg.rndFlow || cfg.rndRot || wander || cfg.rot;       // 回転は sin の曲線なので、直線で近似できる細かさに区切る
-    const maxv = Math.abs(cfg.speed) + (cfg.rndFlow ? 20 * cfg.k : 0) + (wander ? 40 : 0) + 1;
-    const wmax = cfg.rot ? (cfg.rotSpeed + (cfg.rndRot ? 5 : 0)) * Math.PI / 180 : 0;
+    const maxv = Math.abs(cfg.speed) * (cfg.rndFlow ? 1.5 : 1) + (wander ? 40 : 0) + 1;
+    const wmax = cfg.rot ? cfg.rotSpeed * (cfg.rndRot ? 1.5 : 1) * Math.PI / 180 : 0;
     const step = varying ? clamp(0.04 / Math.max(wmax, 1e-3), 0.01, 0.1) : seconds;      // 直線の近似の誤差が画面の端で 0.25 px 以下になる間隔（最大 0.1 秒）
     const sec = clamp(Math.min(seconds, 1500 * P / maxv), 10, varying ? Math.min(120, 4000 * step) : seconds), n = Math.round(sec / step);
     const pts = [sim.sample()];
@@ -151,7 +153,7 @@
     return { left: -K * P, top: -R, width: 2 * K * P, height: 2 * R, ox: K * P, oy: R };
   }
 
-  const E = { defaults: () => Object.assign({}, D), normalize, scale, start, AMAX, createSim, chunk, css, stageBox, makeWaves, reach, fx };
+  const E = { defaults: () => Object.assign({}, D), normalize, scale, start, swing, AMAX, createSim, chunk, css, stageBox, makeWaves, reach, fx };
   globalThis.StripeWanderEngine = E;
   if (typeof module !== "undefined") module.exports = E;
 })();

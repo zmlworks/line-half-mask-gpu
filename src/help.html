@@ -3,20 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>行の半分マスク GPU: Gesturefy に書くコマンド</title>
+<title>行の半分マスク GPU: ヘルプ</title>
 <style>
   body { font: 15px/1.6 sans-serif; margin: 0 auto; padding: 24px 16px; max-width: 640px; background: #f6f4ef; color: #222; }
   h1 { font-size: 20px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 24px 0 8px; }
+  .copy span { flex: 1; }
   ol { padding-left: 1.4em; }
   .copy { display: flex; align-items: center; gap: 10px; margin: 6px 0; padding: 8px 10px; background: #fff; border: 1px solid #ccc; border-radius: 8px; }
-  .copy b { width: 16em; font-weight: normal; }
+  .copy b { width: 20em; font-weight: normal; }
   .copy code { flex: 1; font-size: 14px; word-break: break-all; }
   .copy button { padding: 5px 12px; font-size: 14px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #111; }
   .note { font-size: 13px; color: #555; }
 </style>
 </head>
 <body>
-<h1>Gesturefy に書くコマンド</h1>
+<h1>ヘルプ</h1>
+<h2>ショートカット</h2>
+<div class="copy"><b>Alt+Shift+W</b><span>マスクのオンオフ</span></div>
+<div class="copy"><b>Alt+Shift+Q</b><span>上半分と下半分の入れ替え</span></div>
+<div class="copy"><b>Alt+Shift+Z</b><span>全画面モードのオンオフ</span></div>
+<p class="note">変えるには about:addons の歯車から「拡張機能のショートカットを管理」を開きます。</p>
+<h2>Gesturefy に書くコマンド</h2>
 <p><a href="https://github.com/Robbendebiene/Gesturefy">Gesturefy</a> の設定でジェスチャーを追加し、次のように設定します。</p>
 <ol>
   <li>コマンドに「<b>他のアドオンにメッセージを送る</b>」を選ぶ</li>
@@ -30,6 +38,6 @@
 <div class="copy"><b>全行マスクの開始/終了</b><code>{"cmd":"full"}</code><button type="button" data-copy>コピー</button></div>
 <div class="copy"><b>クリック入れ替えモードの開始/終了</b><code>{"cmd":"lock"}</code><button type="button" data-copy>コピー</button></div>
 <p class="note">メッセージは、文字列の half / swap / full / lock だけでも同じ動きです。</p>
-<script src="options.js"></script>
+<script src="help.js"></script>
 </body>
 </html>

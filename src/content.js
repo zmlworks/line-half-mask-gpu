@@ -2,12 +2,12 @@
 // 窓は clip-path の一本の path。測るのは行の位置だけで、画面の端に近づいたとき、ページが変わったときにだけ測る。
 // 窓は文書の座標（position:absolute）に置くので、スクロールは合成の側で窓ごと動く。縞の板は position:fixed のまま（画面に固定）。
 // 全画面モードは、窓を外して板を画面全体に出し、板がクリックを受ける。ワンクリックで元に戻る。
-// クリック入れ替えモード（ロック）は、上下モードのまま、画面全体を透明な板でふさぐ。ページには何も届かず、クリックで上下が入れ替わる。ホイールのスクロールは通す。
+// クリック入れ替えモード（ロック）は、上下モードのまま、画面全体を透明な板でふさぐ。ページには何も届かず、クリックで上下が入れ替わる。ホイールのスクロールは通す。終えるとマスクもオフ。
 (() => {
   if (globalThis.__lhmg) return;
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
   const Z = "2147483647", COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
-  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, lockEl = null;
+  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, lockEl = null;
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
 
@@ -142,7 +142,7 @@
   function setFs(on) {
     on = !!on && window === window.top;
     if (on === fs) return fs;
-    if (on) setLock(false);
+    if (on) unlock();
     fs = on;
     if (fs) {
       if (host) { bindWrap(); applyClip(); paint(); }
@@ -160,25 +160,21 @@
 
   // ---- クリック入れ替えモード ----
   const LOCK_EVENTS = ["mousedown", "mouseup", "pointerdown", "pointerup", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend"];
-  const lockKey = (e) => { if (e.key === "Escape") setLock(false); };
-  const lockClick = (e) => {
-    e.preventDefault(); e.stopPropagation();
-    api.runtime.sendMessage({ type: "cmd", cmd: { type: "swap" } }).catch(() => {});      // background 経由で、タブの全フレームを入れ替える
-  };
+  const toTab = (cmd) => api.runtime.sendMessage({ type: "cmd", cmd }).catch(() => {});      // background 経由で、タブの全フレームに送る
+  const lockKey = (e) => { if (e.key === "Escape") toTab({ type: "lock", on: false }); };
+  const lockClick = (e) => { e.preventDefault(); e.stopPropagation(); toTab({ type: "swap" }); };
 
-  // 始めるときは上下モードにする（全画面は終える）。終えても上下モードはそのまま。上下モード以外にすると自動で終わる。
+  // 始めるときは上下モードにする（全画面は終える）。終えるとマスクもオフにする。全行・オフ・全画面にしたときは、マスクはそのまま自動で終わる。
+  // どのフレームでも locked を持ち、ふさぐ板は一番上のページだけが出す。
   function setLock(on) {
-    on = !!on;
-    if (on) {
-      if (fs) setFs(false);
-      if (!half()) setCoverage(lastHalf);
-    }
-    if (window !== window.top || on === !!lockEl) return;
     if (!on) {
-      lockEl.remove(); lockEl = null;
-      removeEventListener("keydown", lockKey, true);
+      if (locked) { unlock(); setCoverage("off"); }
       return;
     }
+    if (fs) setFs(false);
+    if (!half()) setCoverage(lastHalf);
+    locked = true;
+    if (window !== window.top || lockEl) return;
     lockEl = document.createElement("div");
     css(lockEl, "all:initial;position:fixed;inset:0;display:block;cursor:pointer;z-index:" + Z);
     LOCK_EVENTS.forEach((n) => lockEl.addEventListener(n, (e) => { e.preventDefault(); e.stopPropagation(); }));
@@ -187,11 +183,18 @@
     addEventListener("keydown", lockKey, true);
   }
 
+  function unlock() {
+    locked = false;
+    if (!lockEl) return;
+    lockEl.remove(); lockEl = null;
+    removeEventListener("keydown", lockKey, true);
+  }
+
   // ---- 操作 ----
   function setCoverage(v) {
     coverage = COVER.includes(v) ? v : "off";
     if (half()) lastHalf = coverage;
-    else setLock(false);
+    else unlock();
     if (coverage !== "off") last = coverage;
     if (coverage === "off") { if (!fs) stopPlate(); }
     else if (!host) startPlate();
@@ -199,7 +202,7 @@
     return state();
   }
 
-  const state = () => ({ coverage, fs, lock: !!lockEl, ratio, measures });
+  const state = () => ({ coverage, fs, lock: locked, ratio, measures });
 
   function onMessage(m) {
     if (!m) return;
@@ -209,7 +212,7 @@
     else if (m.type === "half") setCoverage(coverage === "top" || coverage === "bottom" ? "off" : lastHalf);
     else if (m.type === "full") setCoverage(coverage === "full" ? "off" : "full");
     else if (m.type === "fullscreen") setFs(m.on == null ? !fs : m.on);
-    else if (m.type === "lock") setLock(m.on == null ? !lockEl : m.on);
+    else if (m.type === "lock") setLock(m.on == null ? !locked : m.on);
     return Promise.resolve(state());
   }
 

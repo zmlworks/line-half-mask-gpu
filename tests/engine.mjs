@@ -118,7 +118,7 @@ for (const over of [{}, { rndFlow: true, rndRot: true, rndWander: true }, { spee
   ok(okAll, "軸が 8% 内側の長方形の中");
   let fl = 0, ro = 0;
   for (let t = 0; t < 2000; t += 0.5) { fl = Math.max(fl, Math.abs(W.flow(t))); ro = Math.max(ro, Math.abs(W.rot(t))); }
-  ok(fl <= 20 && fl > 10 && ro <= 5 && ro > 2.5, `波の大きさ 流れ ${fl.toFixed(1)} 回転 ${ro.toFixed(2)}`);
+  ok(fl <= 1 && fl > 0.5 && ro <= 1 && ro > 0.5, `波は -1〜1（流れ ${fl.toFixed(2)} 回転 ${ro.toFixed(2)}）`);
 }
 
 // 板の大きさ
@@ -136,10 +136,43 @@ for (const over of [{}, { rndFlow: true, rndRot: true, rndWander: true }, { spee
   ok(/0\.25px/.test(E.css(z)), "アンチエイリアスの坂も 1 デバイス画素（k = 0.5 で 0.5 CSS px）: " + E.css(z));
   const b1 = E.stageBox(E.scale(E.normalize({}), 1), 800, 600), b2 = E.stageBox(E.scale(E.normalize({}), 0.5), 800, 600);
   ok(b2.left % 5 === 0 && -b2.left === b2.ox, "板の左端は縮めた周期の整数倍");
-  let fl = 0;
-  const W = E.makeWaves(5, 0.5);
-  for (let t = 0; t < 2000; t += 0.5) fl = Math.max(fl, Math.abs(W.flow(t)));
-  ok(fl <= 10 && fl > 5, "ランダムな流れの変化も k 倍 " + fl.toFixed(1));
+  const fsum = (k) => { const sim = E.createSim(E.scale(E.normalize({ rndFlow: true, speed: 20 }), k), VW, VH, 5); sim.advance(300); return Math.abs(sim.sample().f); };
+  ok(Math.abs(fsum(0.5) / fsum(1) - 0.5) < 0.01, "ランダムな流れも k 倍（ズームで画面上の速さが変わらない）");
+}
+
+// ゆっくりランダム: 設定値 S が「ふだんの大きさ」。値は -1.5S〜1.5S で左右対称、0 付近には少なく、0 を通るときは速く、なめらか
+{
+  ok(E.swing(0) === 0 && Math.abs(E.swing(1) - 1.5) < 1e-6 && Math.abs(E.swing(-1) + 1.5) < 1e-6 && E.swing(5) === E.swing(1), "swing: 0 → 0、±1 → ±1.5、範囲の外は ±1.5");
+  let odd = true, mono = true;
+  for (let w = -1; w <= 1; w += 0.01) { if (Math.abs(E.swing(w) + E.swing(-w)) > 1e-12) odd = false; if (E.swing(w + 0.01) < E.swing(w) - 1e-12) mono = false; }
+  ok(odd && mono, "swing は奇関数で、増える一方（左右対称）");
+  for (const [key, S] of [["flow", 10], ["rot", 5]]) {
+    let n = 0, near = 0, mid = 0, hi = 0, mx = 0, sum = 0, jump = 0, cross = 0, prev = null, pv = null;
+    for (let seed = 1; seed <= 40; seed++) {
+      const W = E.makeWaves(seed * 7919);
+      pv = null;
+      for (let t = 0; t < 20000; t += 0.5) {
+        const v = S * E.swing(W[key](t)), a = Math.abs(v);
+        n++; sum += v; mx = Math.max(mx, a);
+        if (a < 0.3 * S) near++;
+        if (a >= 0.8 * S) hi++;
+        if (pv !== null) { jump = Math.max(jump, Math.abs(v - pv) / S); if (Math.sign(v) !== Math.sign(pv)) cross++; }
+        pv = v;
+      }
+    }
+    const hours = n * 0.5 / 3600;
+    ok(mx <= 1.5 * S + 1e-9 && mx > 1.45 * S, `${key}: 範囲は ±1.5S（最大 ${(mx / S).toFixed(3)}S）`);
+    ok(Math.abs(sum / n) < 0.05 * S, `${key}: 左右対称（平均 ${(sum / n / S).toFixed(3)}S）`);
+    ok(near / n < 0.08, `${key}: 0 付近（±0.3S 以内）にいる時間は ${(near / n * 100).toFixed(1)}%`);
+    ok(hi / n > 0.7, `${key}: 大半（${(hi / n * 100).toFixed(0)}%）は 0.8S〜1.5S`);
+    ok(jump < 0.7, `${key}: 0 を通るときでも、0.5 秒あたりの変化は最大 ${jump.toFixed(2)}S（速いが連続）`);
+    ok(cross / hours < 300, `${key}: 0 を通る回数は 1 時間に ${(cross / hours).toFixed(0)} 回（約 ${(3600 / (cross / hours)).toFixed(0)} 秒に 1 回）`);
+  }
+  // S = 0 のままなら動かない。ランダムでも 0
+  const z = E.createSim(E.scale(E.normalize({ speed: 0, rot: true, rotSpeed: 0, rndFlow: true, rndRot: true }), 1), VW, VH, 3);
+  z.advance(200);
+  const q = z.sample();
+  ok(q.f === 0 && q.a === E.start(3).a, "設定が 0 なら、ランダムでも流れも回転も 0 のまま");
 }
 
 // 角度の制限: 縞が水平から 33° 以内に来ない（縦からの傾き |a| ≤ 57°）。端で滑らかに折り返す（a = 57°・sin ψ）

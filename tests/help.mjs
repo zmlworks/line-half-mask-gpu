@@ -1,14 +1,16 @@
-// Gesturefy 用のコピーのページ（options.html）の確認。画面写真も撮る。使い方: node tests/options.mjs
+// ヘルプのページ（help.html。ショートカットと、Gesturefy 用のコピー）の確認。画面写真も撮る。使い方: node tests/help.mjs
 import path from "path";
 import { firefox, root } from "./lib.mjs";
 
 let n = 0, fails = 0;
 const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " : "FAIL"}  ${msg}${info === undefined ? "" : "  " + JSON.stringify(info)}`); };
 const browser = await firefox.launch();
-const ctx = await browser.newContext({ viewport: { width: 760, height: 520 }, deviceScaleFactor: 1 });
+const ctx = await browser.newContext({ viewport: { width: 760, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 await page.addInitScript(`window.__clip = []; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { __clip.push(t); } }, configurable: true });`);
-await page.goto("file://" + path.join(root, "src/options.html"));
+await page.goto("file://" + path.join(root, "src/help.html"));
+const text = await page.innerText("body");
+ok(await page.title() === "行の半分マスク GPU: ヘルプ" && /Alt\+Shift\+W[\s\S]*Alt\+Shift\+Q[\s\S]*Alt\+Shift\+Z/.test(text) && text.includes("拡張機能のショートカットを管理"), "ヘルプにショートカットの説明がある");
 const btns = page.locator("button[data-copy]");
 ok(await btns.count() === 5, "コピーボタンは 5 つ（アドオン ID と 4 つのメッセージ）");
 for (let i = 0; i < 5; i++) await btns.nth(i).click();
@@ -19,7 +21,7 @@ ok(clip.slice(1).every((t) => JSON.parse(t).cmd), "4 つのメッセージは JS
 ok((await btns.first().textContent()) === "コピーしました", "押すと「コピーしました」と出る");
 await page.waitForTimeout(1400);
 ok((await btns.first().textContent()) === "コピー", "しばらくすると元に戻る");
-await page.screenshot({ path: path.join(root, "screenshots/gesturefy.png") });
+await page.screenshot({ path: path.join(root, "screenshots/help.png") });
 await browser.close();
 console.log(`${n} checks, ${fails} failed`);
 process.exit(fails ? 1 : 0);

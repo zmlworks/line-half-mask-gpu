@@ -29,7 +29,7 @@
 <div class="pad" role="radiogroup" aria-label="操作（矢印キーでも）">
   <button type="button" tabindex="-1" role="radio" data-cov="top" data-dir="up">上半分</button>
   <button type="button" tabindex="-1" role="radio" data-cov="off" data-dir="left">オフ</button>
-  <button type="button" id="inv" tabindex="-1" data-dir="mid" title="反転" aria-label="反転"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 20V5M3.5 9.5L8 5l4.5 4.5M16 4v15M11.5 14.5L16 19l4.5-4.5"/></svg></button>
+  <button type="button" id="inv" tabindex="-1" data-dir="mid" title="反転" aria-label="反転"><svg viewBox="0 0 48 24" width="38" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8H20M16 4l4 4-4 4M21 16H4M8 12l-4 4 4 4M30 21V4M26 8l4-4 4 4M40 3V20M36 16l4 4 4-4"/></svg></button>
   <button type="button" tabindex="-1" role="radio" data-cov="full" data-dir="right">オン</button>
   <button type="button" tabindex="-1" role="radio" data-cov="bottom" data-dir="down">下半分</button>
 </div>
@@ -43,6 +43,10 @@
   <span style="min-width:0">黒</span><input type="number" id="wb" min="1" max="200">px</div>
 <div class="row"><span>速さ (px/秒)</span><input type="number" id="speed" min="0" max="200"></div>
 <div class="row"><label><input type="checkbox" id="solid"> 単色モード（上下のみ）</label> <input type="color" id="sc"></div>
+<div class="row">
+  <label><input type="checkbox" id="mode"> 二色モード</label>
+  <input type="color" id="ca"> <input type="color" id="cb">
+</div>
 <div class="row"><label><input type="checkbox" id="aa"> アンチエイリアス</label></div>
 <fieldset>
   <legend><label><input type="checkbox" id="rot"> 回転</label></legend>
@@ -56,13 +60,7 @@
     <label><input type="checkbox" id="rndWander"> うろつき</label>
   </div>
 </fieldset>
-<h2>おまけ機能</h2>
-<div class="row">
-  <label><input type="checkbox" id="mode"> 二色モード</label>
-  <input type="color" id="ca"> <input type="color" id="cb">
-</div>
-<p class="note"><a href="#" id="help">Gesturefy に書くコマンド（コピー用のページ）</a></p>
-<p class="note">ショートカット: Alt+Shift+W でオンオフ、Alt+Shift+Q で上半分と下半分の入れ替え、Alt+Shift+Z で全画面。変えるには about:addons の歯車から「拡張機能のショートカットを管理」。</p>
+<p class="note"><a href="#" id="help">ヘルプ（ショートカット、Gesturefy）</a></p>
 <script src="engine.js"></script>
 <script src="popup.js"></script>
 </body>

@@ -70,8 +70,8 @@ ok(await page.textContent("#full") === "全画面モード" && (await page.locat
 ok(!text.includes("全画面で縞を出す"), "古い名前は残っていない");
 const wa = await box("#wa"), wb = await box("#wb");
 ok(Math.abs(wa.y - wb.y) < 2 && wb.x > wa.x + wa.width && /^白 px 黒 px$/.test((await page.locator("h2:has-text('縞の設定') + .row").innerText()).replace(/\s+/g, " ")), "幅は「白 [ ]px 黒 [ ]px」の 1 行", [wa.y, wb.y]);
-const bonus = await page.locator("h2:has-text('おまけ機能')").boundingBox(), mode = await box("#mode");
-ok(mode.y > bonus.y && mode.y < (await box("#help")).y && (await page.getAttribute("#mode", "type")) === "checkbox", "二色モードは「おまけ機能」のチェックボックス");
+const mode = await box("#mode");
+ok((await page.getAttribute("#mode", "type")) === "checkbox" && mode.y < (await box("#help")).y && !text.includes("おまけ"), "二色モードはチェックボックスで、「おまけ機能」の文言は無い");
 ok(!(await page.locator("#mode").locator("xpath=ancestor::div[1]").innerText()).match(/(白黒|二色)モード.*(白|黒)/s) && !text.includes("白と黒で") , "二色モードの説明は無い");
 for (const id of ["#angle", "#dir", "#rotCw"]) ok(await page.locator(id).count() === 0, `${id}（角度・向きの設定）は無い`);
 
@@ -98,10 +98,11 @@ ok(last.solid === true && last.sc === "#112233" && !("alpha" in last), "単色�
 await page.uncheck("#solid");
 
 // Gesturefy 用のコピーは別ページ
-ok(await page.locator("button[data-copy]").count() === 0 && !text.includes("アドオン ID"), "ポップアップにコピーボタンは無い");
+ok(await page.locator("button[data-copy]").count() === 0 && !text.includes("アドオン ID") && !text.includes("Alt+Shift"), "ポップアップにコピーボタンもショートカットの説明も無い（ヘルプへ移した）");
+ok((await page.textContent("#help")).startsWith("ヘルプ"), "ヘルプへのリンクがある");
 await page.evaluate(() => { __closed = false; });
 await page.click("#help");
-ok(await page.evaluate(() => __opened) === 1 && await page.evaluate(() => __closed), "リンクで設定ページ（Gesturefy 用）を開いてポップアップを閉じる");
+ok(await page.evaluate(() => __opened) === 1 && await page.evaluate(() => __closed), "リンクでヘルプのページを開いてポップアップを閉じる");
 await page.fill("#wb", "5"); await page.dispatchEvent("#wb", "change"); await page.fill("#wa", "5"); await page.dispatchEvent("#wa", "change");
 await page.waitForTimeout(1400);      // 「コピーしました」が元に戻るのを待つ
 await page.screenshot({ path: path.join(root, "screenshots/popup.png"), fullPage: true });
