@@ -235,7 +235,7 @@ if (fs.existsSync(LITE)) {
 // ---- 8. 縞は画面に固定（スクロールしても、同じ画面位置の縞の色は変わらない）----
 {
   const { ctx, page } = await openPage(browser, { html: longHtml, w: 1000, h: 700 });
-  await setCfg(page, { ...SOLID, ca: "#ff0000", cb: "#0000ff", wa: 7, wb: 7, angle: 30 });
+  await setCfg(page, { ...SOLID, ca: "#ff0000", cb: "#0000ff", wa: 7, wb: 7 });
   await send(page, { type: "set", coverage: "full" });
   await page.waitForTimeout(400);
   const a = path.join(tmp, "fix-a.png"), b = path.join(tmp, "fix-b.png");
@@ -251,7 +251,92 @@ cov=lambda X:((X[:,:,0]>200)&(X[:,:,2]<60))|((X[:,:,2]>200)&(X[:,:,0]<60))
 both=cov(A)&cov(B)
 print(json.dumps({"both":int(both.sum()),"same":int((np.abs(A-B).sum(2)[both]<30).sum())}))`]));
   ok(r.both > 20000 && r.same / r.both > 0.99, "縞の位置は画面に固定（スクロールで縞が本文と一緒に動かない）", r);
-  await shot(page, "twocolor-angle30");
+  await shot(page, "twocolor");
+  await ctx.close();
+}
+
+// ---- 9. ズームの割り戻し・ランダムな角度と向き・角度の制限 ----
+const deg = (r) => r * 180 / Math.PI;
+const plateAngle = (page) => page.evaluate(() => {
+  const m = new DOMMatrix(getComputedStyle(__lhmg.animations[0].effect.target).transform);
+  return Math.atan2(m.b, m.a) * 180 / Math.PI;
+});
+// 画面写真の各行を横にたどって、赤と青の切り替わりを数える → 縞の横方向の周期。法線方向の周期 = 横方向の周期 × cos(角度)。
+const periodOf = (png, angle) => JSON.parse(execFileSync("python3", ["-c", `
+import numpy as np, json, math
+from PIL import Image
+X=np.asarray(Image.open("${png}").convert("RGB")).astype(int)
+red=(X[:,:,0]>150)&(X[:,:,2]<100); blue=(X[:,:,2]>150)&(X[:,:,0]<100)
+W=X.shape[1]; tr=[]
+for y in range(0,X.shape[0],9):
+    s=[1 if red[y,x] else 0 for x in range(W) if red[y,x] or blue[y,x]]
+    tr.append(sum(1 for i in range(1,len(s)) if s[i]!=s[i-1]) / max(1,len(s)) )
+t=float(np.mean(tr))
+print(json.dumps({"normalPeriod": 2/t*math.cos(math.radians(${angle})) if t>0 else 0}))`]));
+{
+  const TWO = { ...SOLID, ca: "#ff0000", cb: "#0000ff", wa: 5, wb: 5 };
+  const got = {};
+  for (const dpr of [1, 2, 3]) {
+    const { ctx, page } = await openPage(browser, { file: "sample.html", w: 900 / dpr, h: 600 / dpr, dpr });
+    await setCfg(page, TWO);
+    await send(page, { type: "fullscreen", on: true });
+    await page.waitForTimeout(500);
+    const png = path.join(tmp, `period-${dpr}.png`), a = await plateAngle(page);
+    await page.screenshot({ path: png });
+    got[dpr] = periodOf(png, a).normalPeriod;
+    ok(Math.abs(got[dpr] - 10) < 0.6, `ズーム ${dpr * 100}%（DPR ${dpr}）でも縞の周期は ${dpr === 1 ? "" : "画面の画素で "}10 画素（測定 ${got[dpr].toFixed(2)}、角度 ${a.toFixed(1)}°）`);
+    if (dpr === 2) await shot(page, "zoom-200");
+    await ctx.close();
+  }
+  // ズームを変えたとき（DPR が変わって resize が来る）に、縞が作り直されて CSS px の幅が変わる
+  const { ctx, page } = await openPage(browser, { file: "sample.html", w: 800, h: 600 });
+  await setCfg(page, TWO);
+  await send(page, { type: "set", coverage: "full" });
+  const bg = () => page.evaluate(() => __lhmg.host.firstChild.firstChild.style.background);
+  ok(/10px/.test(await bg()) && !/2\.5px/.test(await bg()), "DPR 1: 縞の周期は 10 CSS px", await bg());
+  const ang0 = await plateAngle(page);
+  await page.evaluate(() => { Object.defineProperty(window, "devicePixelRatio", { get: () => 2, configurable: true }); dispatchEvent(new Event("resize")); });
+  await page.waitForTimeout(600);
+  ok(/2\.5px/.test(await bg()) && !/10px/.test(await bg()), "ズーム 200% になったら、縞の周期は 5 CSS px に作り直される", await bg());
+  ok(Math.abs((await plateAngle(page)) - ang0) < 1e-6, "ズームで作り直しても角度は変わらない", [ang0, await plateAngle(page)]);
+  await page.evaluate(() => { Object.defineProperty(window, "devicePixelRatio", { get: () => 0.5, configurable: true }); dispatchEvent(new Event("resize")); });
+  await page.waitForTimeout(600);
+  ok(/20px/.test(await bg()), "ズーム 50% では 20 CSS px", await bg());
+  await ctx.close();
+}
+{
+  // 始めるたびにランダム: 角度は ±57° の内側（水平から 33° 以上）、向きも変わる。オフ→オンで引き直す
+  const { ctx, page } = await openPage(browser, { file: "sample.html", w: 800, h: 600 });
+  await setCfg(page, { ...SOLID, speed: 0, rot: false });
+  const angs = [];
+  for (const u of [0.01, 0.2, 0.4, 0.6, 0.8, 0.99, 0.1, 0.9, 0.3, 0.5, 0.7, 0.05, 0.15, 0.25, 0.35, 0.45]) {
+    await send(page, { type: "set", coverage: "off" });
+    await page.evaluate((u) => { Math.random = () => u; }, u);
+    await send(page, { type: "set", coverage: "full" });
+    angs.push(await plateAngle(page));
+  }
+  ok(angs.every((a) => Math.abs(a) <= 57.0001), "始めるたびの角度は縦から ±57° の内側（水平から 33° 以上）", angs.map((a) => +a.toFixed(1)));
+  ok(new Set(angs.map((a) => a.toFixed(1))).size >= 12 && Math.max(...angs) - Math.min(...angs) > 80, "始めるたびに角度が変わり、範囲いっぱいに散る");
+  // 同じ起動のあいだは、設定を変えて作り直しても同じ角度
+  const a1 = await plateAngle(page);
+  await setCfg(page, { ...SOLID, speed: 0, rot: false, wa: 9 });
+  await page.waitForTimeout(400);
+  ok(Math.abs((await plateAngle(page)) - a1) < 1e-6, "設定を変えて作り直しても角度はそのまま", [a1, await plateAngle(page)]);
+  await ctx.close();
+}
+{
+  // 最速で回しても、うろつきを入れても、画面の上で縞は水平に近づかない（実際の合成されたアニメーションの角度を見る）
+  const { ctx, page } = await openPage(browser, { file: "sample.html", w: 800, h: 600 });
+  await setCfg(page, { ...SOLID, speed: 10, rot: true, rotSpeed: 90, rndRot: true, rndWander: true });
+  await send(page, { type: "set", coverage: "full" });
+  let mx = 0, up = 0, down = 0, prev = await plateAngle(page);
+  for (let i = 0; i < 80; i++) {
+    await page.waitForTimeout(100);
+    const a = await plateAngle(page);
+    mx = Math.max(mx, Math.abs(a)); if (a > prev + 1e-6) up++; else if (a < prev - 1e-6) down++; prev = a;
+  }
+  ok(mx <= 57.01, `8 秒間、最速で回しても角度は ±57° の内側（最大 ${mx.toFixed(2)}°）`);
+  ok(mx > 40 && up > 5 && down > 5, `端で折り返して往復している（増 ${up} / 減 ${down}、最大 ${mx.toFixed(1)}°）`);
   await ctx.close();
 }
 

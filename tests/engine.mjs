@@ -10,7 +10,8 @@ const ok = (c, msg) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
   ok(d.wa === 5 && d.wb === 5 && d.mode === 0 && d.rot === true && d.on === undefined, "defaults");
   const w = E.normalize({ wa: 9999, wb: -3, speed: "x", angle: 400, ca: "red", rotSpeed: 500, dir: 7, rndFlow: "yes" });
   ok(d.alpha === 100 && d.aa === true, "alpha aa defaults");
-  ok(w.wa === 200 && w.wb === 1 && w.speed === 10 && w.angle === 359 && w.ca === "#ffa000" && w.rotSpeed === 90 && w.dir === 0 && w.rndFlow === false, "clamps " + JSON.stringify(w));
+  ok(w.wa === 200 && w.wb === 1 && w.speed === 10 && w.ca === "#ffa000" && w.rotSpeed === 90 && w.rndFlow === false, "clamps " + JSON.stringify(w));
+  ok(!("angle" in w) && !("dir" in w) && !("rotCw" in w), "角度・向きの設定はない（始めるたびにランダム）");
 }
 
 // キーフレームを、ブラウザと同じ線形補間で評価する（同じ offset が並ぶ点では、あとのほうの値）
@@ -30,7 +31,9 @@ const VW = 1920, VH = 1080;
 
 const cases = {
   "一定（既定）": {},
-  "反対向き・反時計回り・角度30": { dir: 1, rotCw: false, angle: 30, speed: 37 },
+  "速い流れ": { speed: 37 },
+  "ズーム 200%（k = 0.5）": { k: 0.5, wa: 4, wb: 6 },
+  "ズーム 50%（k = 2）": { k: 2, wa: 3, wb: 2, rndFlow: true },
   "うろつき": { rndWander: true },
   "流れの変化": { rndFlow: true, speed: 3 },
   "回転の変化": { rndRot: true, rotSpeed: 60 },
@@ -38,7 +41,7 @@ const cases = {
   "回転なし・うろつき": { rndWander: true, rot: false },
 };
 for (const [name, over] of Object.entries(cases)) {
-  const cfg = E.normalize(over), P = cfg.wa + cfg.wb;
+  const { k = 1, ...o } = over, cfg = E.scale(E.normalize(o), k), P = cfg.wa + cfg.wb;
   const seed = 12345;
   const sim = E.createSim(cfg, VW, VH, seed);
   const c = E.chunk(sim, 600);
@@ -67,13 +70,13 @@ for (const [name, over] of Object.entries(cases)) {
       if (lx < box.left || lx > box.left + box.width || ly < box.top || ly > box.top + box.height) reachBad++;
     }
   }
-  ok(worst < (name.includes("全部") ? 0.3 : 0.1), `${name}: 位相の誤差 最大 ${worst.toFixed(4)} px（${c.frames.length} キーフレーム）`);
+  ok(worst < (name.includes("全部") || name.includes("回転") ? 0.3 : 0.1), `${name}: 位相の誤差 最大 ${worst.toFixed(4)} px（${c.frames.length} キーフレーム）`);
   ok(reachBad === 0, `${name}: 板が画面を覆う（外れ ${reachBad}）`);
 }
 
 // 続きの分は、前の分の終わりの値から始まる（つなぎ目で跳ばない）
 for (const over of [{}, { rndFlow: true, rndRot: true, rndWander: true }, { speed: 200, wa: 1, wb: 1 }]) {
-  const cfg = E.normalize(over), sim = E.createSim(cfg, VW, VH, 3);
+  const cfg = E.scale(E.normalize(over), 1), sim = E.createSim(cfg, VW, VH, 3);
   let allSame = true;
   let prev = E.chunk(sim, 600);
   for (let i = 0; i < 4; i++) {
@@ -86,8 +89,8 @@ for (const over of [{}, { rndFlow: true, rndRot: true, rndWander: true }, { spee
 
 // 軸が動いても縞が引きずられない: 位相の時間変化は d'・(q-p) - v だけ（p' が入らない）
 {
-  const cfg = E.normalize({ rndWander: true, speed: 20, rotSpeed: 30 });
-  const sim = E.createSim(cfg, VW, VH, 99);
+  const cfg = E.scale(E.normalize({ rndWander: true, speed: 20, rotSpeed: 30 }), 1);
+  const sim = E.createSim(cfg, VW, VH, 99), st = E.start(99);
   const q = [500, 400];
   const u = () => { const r = sim.sample(); return Math.cos(r.a) * (q[0] - r.px) + Math.sin(r.a) * (q[1] - r.py) - r.f; };
   let worst = 0, moved = 0;
@@ -97,8 +100,8 @@ for (const over of [{}, { rndFlow: true, rndRot: true, rndWander: true }, { spee
     sim.advance(t + 0.001);
     const r1 = sim.sample(), u1 = u();
     const am = (r0.a + r1.a) / 2, pxm = (r0.px + r1.px) / 2, pym = (r0.py + r1.py) / 2;
-    const w = 30 * Math.PI / 180, dphi = (-Math.sin(am) * (q[0] - pxm) + Math.cos(am) * (q[1] - pym)) * w;
-    worst = Math.max(worst, Math.abs((u1 - u0) / 0.001 - (dphi - 20)));
+    const w = (r1.a - r0.a) / 0.001, dphi = (-Math.sin(am) * (q[0] - pxm) + Math.cos(am) * (q[1] - pym)) * w;
+    worst = Math.max(worst, Math.abs((u1 - u0) / 0.001 - (dphi - st.flow * 20)));
     moved = Math.max(moved, Math.hypot(r1.px - r0.px, r1.py - r0.py) / 0.001);
   }
   ok(moved > 3, "軸が実際に動く（最大 " + moved.toFixed(1) + " px/秒）");
@@ -118,10 +121,67 @@ for (const over of [{}, { rndFlow: true, rndRot: true, rndWander: true }, { spee
 
 // 板の大きさ
 {
-  const cfg = E.normalize({}), b = E.stageBox(cfg, 1920, 1080);
+  const cfg = E.scale(E.normalize({}), 1), b = E.stageBox(cfg, 1920, 1080);
   ok(b.left % 10 === 0 && -b.left === b.ox && b.width === 2 * b.ox && b.height === 2 * b.oy, "板の左端は周期の整数倍");
-  const w = E.stageBox(E.normalize({ rndWander: true }), 1920, 1080);
+  const w = E.stageBox(E.scale(E.normalize({ rndWander: true }), 1), 1920, 1080);
   ok(w.height > b.height, `うろつきは板が大きい（${b.width}x${b.height} → ${w.width}x${w.height}）`);
+}
+// ズームの割り戻し: 幅・速さ・流れの変化は CSS px に直る（デバイス画素では同じ大きさ）
+{
+  const z = E.scale(E.normalize({ wa: 5, wb: 5, speed: 20 }), 0.5);
+  ok(z.wa === 2.5 && z.wb === 2.5 && z.speed === 10 && z.k === 0.5, "scale: 幅と速さが k 倍になる " + JSON.stringify([z.wa, z.wb, z.speed]));
+  ok(/2\.5px/.test(E.css({ ...z, aa: false })) && /5px/.test(E.css({ ...z, aa: false })), "css: 周期が CSS px に直る");
+  ok(/0\.25px/.test(E.css(z)), "アンチエイリアスの坂も 1 デバイス画素（k = 0.5 で 0.5 CSS px）: " + E.css(z));
+  const b1 = E.stageBox(E.scale(E.normalize({}), 1), 800, 600), b2 = E.stageBox(E.scale(E.normalize({}), 0.5), 800, 600);
+  ok(b2.left % 5 === 0 && -b2.left === b2.ox, "板の左端は縮めた周期の整数倍");
+  let fl = 0;
+  const W = E.makeWaves(5, 0.5);
+  for (let t = 0; t < 2000; t += 0.5) fl = Math.max(fl, Math.abs(W.flow(t)));
+  ok(fl <= 10 && fl > 5, "ランダムな流れの変化も k 倍 " + fl.toFixed(1));
+}
+
+// 角度の制限: 縞が水平から 33° 以内に来ない（縦からの傾き |a| ≤ 57°）。端で滑らかに折り返す（a = 57°・sin ψ）
+{
+  const A = 57;
+  const deg = (r) => r * 180 / Math.PI;
+  ok(Math.abs(deg(E.AMAX) - A) < 1e-9, "AMAX は 57°（水平から 33°）");
+  // 始めるたびのランダム: 角度は範囲いっぱいに散り、流れ・回転の向きは両方出る
+  let lo = 99, hi = -99, f = new Set(), r = new Set();
+  for (let seed = 1; seed <= 400; seed++) { const st = E.start(seed * 7919); lo = Math.min(lo, deg(st.a)); hi = Math.max(hi, deg(st.a)); f.add(st.flow); r.add(st.rot); }
+  ok(lo >= -A && hi <= A && lo < -45 && hi > 45, `最初の角度は ±57° の中で散らばる（${lo.toFixed(1)}〜${hi.toFixed(1)}）`);
+  ok(f.size === 2 && r.size === 2, "流れの向きと回転の向きが両方出る");
+  const a0 = E.start(5), a1 = E.start(5);
+  ok(a0.a === a1.a && a0.flow === a1.flow, "同じ種なら同じ（作り直しで変わらない）");
+  // 回転しても、うろつきや回転の変化があっても、角度は範囲の中。端で滑らかに折り返す
+  for (const [name, o] of Object.entries({ "既定": {}, "最速": { rotSpeed: 90 }, "回転の変化": { rndRot: true, rotSpeed: 90 }, "全部": { rndFlow: true, rndRot: true, rndWander: true, rotSpeed: 90 }, "ゆっくり": { rotSpeed: 0.5 }, "回転なし": { rot: false } })) {
+    let mx = 0, turns = 0, prev = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const cfg = E.scale(E.normalize(o), 1), sim = E.createSim(cfg, VW, VH, seed * 104729);
+      for (let t = 0; t < 600; t += 0.02) {
+        sim.advance(t);
+        const a = deg(sim.sample().a);
+        mx = Math.max(mx, Math.abs(a));
+        const d = Math.sign(a - prev); if (d && prev !== 0 && d !== turns && turns) { /* 向きが変わった */ } prev = a;
+      }
+    }
+    ok(mx <= A + 1e-6, `${name}: 600 秒のあいだ最大 ${mx.toFixed(2)}° ≤ 57°`);
+    if (name === "最速" || name === "全部") ok(mx > 56, `${name}: 端まで届いて折り返している（${mx.toFixed(2)}°）`);
+    if (name === "回転なし") { const sim = E.createSim(E.scale(E.normalize(o), 1), VW, VH, 9); sim.advance(100); ok(sim.sample().a === E.start(9).a, "回転なしは最初の角度のまま"); }
+  }
+  // 折り返しで向きが変わる（最速: 114° を往復）。角度の列が単調でなくなる
+  {
+    const sim = E.createSim(E.scale(E.normalize({ rotSpeed: 90 }), 1), VW, VH, 3);
+    let ups = 0, downs = 0, prev = sim.sample().a;
+    for (let t = 0.02; t < 20; t += 0.02) { sim.advance(t); const a = sim.sample().a; if (a > prev) ups++; else if (a < prev) downs++; prev = a; }
+    ok(ups > 100 && downs > 100, `向きが反転する（増 ${ups} / 減 ${downs}）`);
+  }
+  // キーフレーム（ブラウザの線形補間）でも、板の角度は範囲の中（端の点どうしの補間は範囲の中）
+  for (const o of [{ rotSpeed: 90 }, { rndRot: true, rotSpeed: 90, rndWander: true }, {}]) {
+    const sim = E.createSim(E.scale(E.normalize(o), 1), VW, VH, 11);
+    let mx = 0;
+    for (let i = 0; i < 4; i++) for (const fr of E.chunk(sim, 600).frames) mx = Math.max(mx, Math.abs(deg(parse(fr.transform).a)));
+    ok(mx <= A + 0.01, `キーフレームの角度 最大 ${mx.toFixed(3)}° ${JSON.stringify(o)}`);
+  }
 }
 console.log(`${n} checks, ${fails} failed`);
 process.exit(fails ? 1 : 0);

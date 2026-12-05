@@ -8,7 +8,7 @@
   const Z = "2147483647", COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
   let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false;
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
-  let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0;
+  let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
 
   const own = (el) => !!host && (el === host || host.contains(el));
   const dpr = () => window.devicePixelRatio || 1;
@@ -40,6 +40,7 @@
   }
 
   function startPlate() {
+    if (!host) seed = (Math.random() * 4294967296) >>> 0;      // 始めるたびに角度と流れの向きが変わる（作り直しでは変えない）
     stopPlate();
     host = document.createElement("div");
     css(host, "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block;z-index:" + Z);
@@ -50,10 +51,10 @@
     wrap.appendChild(stage);
     host.appendChild(wrap);
     document.documentElement.appendChild(host);
-    const w = innerWidth, h = innerHeight, b = E.stageBox(cfg, w, h);
+    const w = innerWidth, h = innerHeight, eff = E.scale(cfg, 1 / dpr()), b = E.stageBox(eff, w, h);     // ズームを割り戻す
     stage.style.cssText = `position:absolute;left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;` +
-      `transform-origin:${b.ox}px ${b.oy}px;will-change:transform;background:${E.css(cfg)}`;
-    sim = E.createSim(cfg, w, h, (Math.random() * 4294967296) >>> 0);
+      `transform-origin:${b.ox}px ${b.oy}px;will-change:transform;background:${E.css(eff)}`;
+    sim = E.createSim(eff, w, h, seed);
     planNext();
     mo = new MutationObserver((rs) => { if (rs.some((r) => !own(r.target))) schedule(MIN_GAP); });
     mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true });
@@ -104,6 +105,11 @@
   function onResize() {
     clearTimeout(resizeTimer);
     if (host) resizeTimer = setTimeout(startPlate, 150);
+  }
+
+  // ズームや、画面の倍率の違うモニターへの移動で devicePixelRatio が変わったら、縞を作り直す。
+  function watchDpr() {
+    matchMedia(`(resolution: ${dpr()}dppx)`).addEventListener("change", () => { onResize(); watchDpr(); }, { once: true });
   }
 
   // ---- 全画面 ----
@@ -181,5 +187,6 @@
   api.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch.lhmg) apply(ch.lhmg.newValue); });
   addEventListener("scroll", onScroll, { capture: true, passive: true });
   addEventListener("resize", onResize);
+  watchDpr();
   if (document.fonts) document.fonts.ready.then(() => schedule(0));
 })();

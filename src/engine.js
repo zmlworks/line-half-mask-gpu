@@ -1,12 +1,15 @@
 // 縞の計算。画面に依存しない部分だけ（popup.js、content.js、テストが共有する）。
 // 縞は「縞に垂直な向き」を x とする局所座標の一枚の板で、板は transform（軸への平行移動・回転・流れの平行移動）だけで動く。
 // 流れの量 f は、縞の周期 P で折り返す。軸が動いたぶんは、f に -d・dp を足して打ち消す（StripeWander と同じ）。
+// 板の角度は、縞が縦（a = 0）から ±57° の範囲に限る（縞が水平から 33° より近づかない）。a = 57°・sin ψ とし、ψ を一定の速さで進める。
+// 端で向きが滑らかに折り返し、真ん中でちょうど「回転の速さ」になる。
+// 幅・速さの px は「デバイス画素」。ページのズームを割り戻すため、CSS の px には scale(cfg, 1/devicePixelRatio) で直して使う。
 (() => {
   if (globalThis.StripeWanderEngine) return;
 
   const D = {
     mode: 0, ca: "#ffa000", cb: "#00288c", wa: 5, wb: 5,
-    speed: 10, angle: 0, dir: 0, aa: true, alpha: 100, rot: true, rotSpeed: 5, rotCw: true,
+    speed: 10, aa: true, alpha: 100, rot: true, rotSpeed: 5,
     rndFlow: false, rndRot: false, rndWander: false,
   };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -20,9 +23,8 @@
     return {
       mode: c.mode === 1 ? 1 : 0, ca: color(c.ca, D.ca), cb: color(c.cb, D.cb),
       wa: clamp(Math.round(num(c.wa, D.wa)), 1, 200), wb: clamp(Math.round(num(c.wb, D.wb)), 1, 200),
-      speed: clamp(num(c.speed, D.speed), 0, 200), angle: clamp(Math.round(num(c.angle, D.angle)), 0, 359),
-      dir: c.dir === 1 ? 1 : 0, aa: bool(c.aa, D.aa), alpha: clamp(Math.round(num(c.alpha, D.alpha)), 5, 100), rot: bool(c.rot, D.rot), rotSpeed: clamp(num(c.rotSpeed, D.rotSpeed), 0, 90),
-      rotCw: bool(c.rotCw, D.rotCw),
+      speed: clamp(num(c.speed, D.speed), 0, 200),
+      aa: bool(c.aa, D.aa), alpha: clamp(Math.round(num(c.alpha, D.alpha)), 5, 100), rot: bool(c.rot, D.rot), rotSpeed: clamp(num(c.rotSpeed, D.rotSpeed), 0, 90),
       rndFlow: bool(c.rndFlow, D.rndFlow), rndRot: bool(c.rndRot, D.rndRot), rndWander: bool(c.rndWander, D.rndWander),
     };
   }
@@ -38,18 +40,19 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
+  const AMAX = 57 * Math.PI / 180;                       // 縦からの最大の傾き（水平からは 33° 以上）
   const AMP = [0.50, 0.32, 0.18];
   const shape = (u) => (u <= -1 ? -1 : u >= 1 ? 1 : Math.tanh(2.5 * u) / Math.tanh(2.5));
   function makeWave(r, per) {
     const ph = per.map(() => r() * 2 * Math.PI);
     return (t) => clamp(AMP.reduce((s, a, i) => s + a * Math.sin(2 * Math.PI * t / per[i] + ph[i]), 0), -1, 1);
   }
-  function makeWaves(seed) {
+  function makeWaves(seed, k = 1) {
     const r = rng(seed);
     const flow = makeWave(r, [37, 53, 79]), rot = makeWave(r, [43, 67, 97]);
     const px = makeWave(r, [41, 63, 89]), py = makeWave(r, [47, 71, 97]);
     return {
-      flow: (t) => 20 * shape(flow(t)),                   // px/秒
+      flow: (t) => 20 * k * shape(flow(t)),               // CSS px/秒（k はデバイス画素から CSS px への倍率）
       rot: (t) => 5 * shape(rot(t)),                      // 度/秒
       pivot(t, w, h) {                                    // 画面の端から 8% 内側の長方形の中
         const mx = Math.max(w * 0.08, 8), my = Math.max(h * 0.08, 8);
@@ -67,23 +70,29 @@
     return Math.ceil(m);
   }
 
-  // 時間を進めながら、角度 a（CSS の回転。時計回りが正）、軸 (px, py)、折り返す前の流れの量 f を持つ。
+  // 始めるたびに決める: 最初の角度（±57°）、流れの向き、回転の向き。
+  function start(seed) {
+    const r = rng((seed ^ 0x5bd1e995) >>> 0);
+    return { a: (r() * 2 - 1) * AMAX, flow: r() < 0.5 ? -1 : 1, rot: r() < 0.5 ? -1 : 1 };
+  }
+
+  // 時間を進めながら、角度 a（CSS の回転。時計回りが正）、軸 (px, py)、折り返す前の流れの量 f を持つ。cfg は scale 済み。
   function createSim(cfg, vw, vh, seed) {
-    const P = cfg.wa + cfg.wb, W = makeWaves(seed), wander = cfg.rndWander && cfg.rot;
-    const s = { t: 0, a: -cfg.angle * Math.PI / 180, f: 0 };
+    const P = cfg.wa + cfg.wb, W = makeWaves(seed, cfg.k), wander = cfg.rndWander && cfg.rot, st = start(seed);
+    const s = { t: 0, psi: Math.asin(st.a / AMAX), f: 0 }, ang = (psi) => AMAX * Math.sin(psi);
     const pivot = (t) => (wander ? W.pivot(t, vw, vh) : [vw / 2, vh / 2]);
-    const omega = (t) => (cfg.rot ? (cfg.rotCw ? 1 : -1) * (cfg.rotSpeed + (cfg.rndRot ? W.rot(t) : 0)) * Math.PI / 180 : 0);
-    const speed = (t) => (cfg.dir ? -1 : 1) * (cfg.speed + (cfg.rndFlow ? W.flow(t) : 0));
+    const omega = (t) => (cfg.rot ? st.rot * (cfg.rotSpeed + (cfg.rndRot ? W.rot(t) : 0)) * Math.PI / 180 / AMAX : 0);    // ψ の速さ
+    const speed = (t) => st.flow * (cfg.speed + (cfg.rndFlow ? W.flow(t) : 0));
     return {
       P, wander, vw, vh, cfg,
-      sample() { const p = pivot(s.t); return { t: s.t, a: s.a, px: p[0], py: p[1], f: s.f }; },
+      sample() { const p = pivot(s.t); return { t: s.t, a: ang(s.psi), px: p[0], py: p[1], f: s.f }; },
       advance(t1) {
         const n = Math.max(1, Math.ceil((t1 - s.t) / 0.02)), h = (t1 - s.t) / n;
         for (let i = 0; i < n; i++) {
-          const tm = s.t + h / 2, am = s.a + omega(tm) * h / 2;
+          const tm = s.t + h / 2, am = ang(s.psi + omega(tm) * h / 2);
           const p0 = pivot(s.t), p1 = pivot(s.t + h);
           s.f += speed(tm) * h - (Math.cos(am) * (p1[0] - p0[0]) + Math.sin(am) * (p1[1] - p0[1]));
-          s.a += omega(tm) * h;
+          s.psi += omega(tm) * h;
           s.t += h;
         }
       },
@@ -97,10 +106,11 @@
   // 全部が一定の速さのときは、直線なので両端だけでよい。
   function chunk(sim, seconds) {
     const { P, cfg, wander } = sim;
-    const varying = cfg.rndFlow || cfg.rndRot || wander;
-    const maxv = Math.abs(cfg.speed) + (cfg.rndFlow ? 20 : 0) + (wander ? 40 : 0) + 1;
-    const sec = clamp(Math.min(seconds, 1500 * P / maxv), 10, varying ? 120 : seconds);
-    const step = varying ? 0.1 : sec, n = Math.round(sec / step);          // 変化があるときは 0.1 秒ごとの直線で近似する
+    const varying = cfg.rndFlow || cfg.rndRot || wander || cfg.rot;       // 回転は sin の曲線なので、直線で近似できる細かさに区切る
+    const maxv = Math.abs(cfg.speed) + (cfg.rndFlow ? 20 * cfg.k : 0) + (wander ? 40 : 0) + 1;
+    const wmax = cfg.rot ? (cfg.rotSpeed + (cfg.rndRot ? 5 : 0)) * Math.PI / 180 : 0;
+    const step = varying ? clamp(0.04 / Math.max(wmax, 1e-3), 0.01, 0.1) : seconds;      // 直線の近似の誤差が画面の端で 0.25 px 以下になる間隔（最大 0.1 秒）
+    const sec = clamp(Math.min(seconds, 1500 * P / maxv), 10, varying ? Math.min(120, 4000 * step) : seconds), n = Math.round(sec / step);
     const pts = [sim.sample()];
     for (let k = 1; k <= n; k++) { sim.advance(pts[0].t + k * step); pts.push(sim.sample()); }
     const t0 = pts[0].t, frames = [];
@@ -126,10 +136,13 @@
 
   // 縞の背景。補間ありは、境目を 1 ピクセルの幅の坂にする（回転した縁がなめらかになる。StripeWander の双線形補間と同じ形）。
   const css = (cfg) => {
-    const a = cfg.mode ? cfg.ca : "#ffffff", b = cfg.mode ? cfg.cb : "#000000", wa = cfg.wa, P = wa + cfg.wb;
-    if (!cfg.aa) return `repeating-linear-gradient(90deg,${a} 0,${a} ${wa}px,${b} ${wa}px,${b} ${P}px)`;
-    return `repeating-linear-gradient(90deg,${a} 0.5px,${a} ${wa - 0.5}px,${b} ${wa + 0.5}px,${b} ${P - 0.5}px,${a} ${P + 0.5}px)`;
+    const a = cfg.mode ? cfg.ca : "#ffffff", b = cfg.mode ? cfg.cb : "#000000", wa = cfg.wa, P = wa + cfg.wb, h = 0.5 * cfg.k, n = (v) => +v.toFixed(4);
+    if (!cfg.aa) return `repeating-linear-gradient(90deg,${a} 0,${a} ${n(wa)}px,${b} ${n(wa)}px,${b} ${n(P)}px)`;
+    return `repeating-linear-gradient(90deg,${a} ${n(h)}px,${a} ${n(wa - h)}px,${b} ${n(wa + h)}px,${b} ${n(P - h)}px,${a} ${n(P + h)}px)`;
   };
+
+  // デバイス画素の幅・速さを、CSS px（k = 1 / devicePixelRatio 倍）に直す。ズームしても縞の画面上の大きさが変わらない。
+  const scale = (cfg, k) => Object.assign({}, cfg, { wa: cfg.wa * k, wb: cfg.wb * k, speed: cfg.speed * k, k });
 
   // 板の大きさ（局所座標の原点が軸）。左端を周期の整数倍にして、絵の位相が板の大きさに左右されないようにする。
   function stageBox(cfg, vw, vh) {
@@ -137,7 +150,7 @@
     return { left: -K * P, top: -R, width: 2 * K * P, height: 2 * R, ox: K * P, oy: R };
   }
 
-  const E = { defaults: () => Object.assign({}, D), normalize, createSim, chunk, css, stageBox, makeWaves, reach, fx };
+  const E = { defaults: () => Object.assign({}, D), normalize, scale, start, AMAX, createSim, chunk, css, stageBox, makeWaves, reach, fx };
   globalThis.StripeWanderEngine = E;
   if (typeof module !== "undefined") module.exports = E;
 })();
