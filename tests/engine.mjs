@@ -9,7 +9,9 @@ const ok = (c, msg) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
   const d = E.normalize({});
   ok(d.wa === 5 && d.wb === 5 && d.mode === 0 && d.rot === true && d.on === undefined, "defaults");
   const w = E.normalize({ wa: 9999, wb: -3, speed: "x", angle: 400, ca: "red", rotSpeed: 500, dir: 7, rndFlow: "yes" });
-  ok(d.alpha === 100 && d.aa === true, "alpha aa defaults");
+  ok(d.aa === true && d.solid === false && d.sc === "#000000", "aa と単色モードの既定（オフ、黒）");
+  ok(!("alpha" in d) && !("alpha" in E.normalize({ alpha: 5 })), "濃さの設定はない");
+  ok(E.normalize({ solid: true, sc: "#12ab34" }).solid === true && E.normalize({ sc: "red" }).sc === "#000000", "単色モードの色は 16 進だけ、だめなら黒");
   ok(w.wa === 200 && w.wb === 1 && w.speed === 10 && w.ca === "#ffa000" && w.rotSpeed === 90 && w.rndFlow === false, "clamps " + JSON.stringify(w));
   ok(!("angle" in w) && !("dir" in w) && !("rotCw" in w), "角度・向きの設定はない（始めるたびにランダム）");
 }

@@ -2,15 +2,17 @@
 // 窓は clip-path の一本の path。測るのは行の位置だけで、画面の端に近づいたとき、ページが変わったときにだけ測る。
 // 窓は文書の座標（position:absolute）に置くので、スクロールは合成の側で窓ごと動く。縞の板は position:fixed のまま（画面に固定）。
 // 全画面モードは、窓を外して板を画面全体に出し、板がクリックを受ける。ワンクリックで元に戻る。
+// クリック入れ替えモード（ロック）は、上下モードのまま、画面全体を透明な板でふさぐ。ページには何も届かず、クリックで上下が入れ替わる。ホイールのスクロールは通す。
 (() => {
   if (globalThis.__lhmg) return;
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
   const Z = "2147483647", COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
-  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false;
+  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, lockEl = null;
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
 
-  const own = (el) => !!host && (el === host || host.contains(el));
+  const own = (el) => el === lockEl || (!!host && (el === host || host.contains(el)));
+  const half = () => coverage === "top" || coverage === "bottom";
   const dpr = () => window.devicePixelRatio || 1;
   const snap = (v) => Math.round(v * dpr()) / dpr();
   const css = (el, text) => { el.style.cssText = (text + ";").replace(/;/g, "!important;"); };
@@ -46,14 +48,15 @@
     css(host, "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block;z-index:" + Z);
     wrap = document.createElement("div");
     css(wrap, "all:initial;position:fixed;inset:0;overflow:hidden;contain:strict;display:block;z-index:" + Z +
-      ";pointer-events:" + (fs ? "auto" : "none") + ";opacity:" + cfg.alpha / 100);
+      ";pointer-events:" + (fs ? "auto" : "none"));
     stage = document.createElement("div");
     wrap.appendChild(stage);
     host.appendChild(wrap);
     document.documentElement.appendChild(host);
     const w = innerWidth, h = innerHeight, eff = E.scale(cfg, 1 / dpr()), b = E.stageBox(eff, w, h);     // ズームを割り戻す
     stage.style.cssText = `position:absolute;left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;` +
-      `transform-origin:${b.ox}px ${b.oy}px;will-change:transform;background:${E.css(eff)}`;
+      `transform-origin:${b.ox}px ${b.oy}px;will-change:transform`;
+    paint();
     sim = E.createSim(eff, w, h, seed);
     planNext();
     mo = new MutationObserver((rs) => { if (rs.some((r) => !own(r.target))) schedule(MIN_GAP); });
@@ -61,6 +64,11 @@
     if (fs) bindWrap();
     applyClip();
     measure();
+  }
+
+  // 板の色。単色モードは上下モードのときだけ（全行と全画面は縞のまま）。
+  function paint() {
+    if (stage) stage.style.background = cfg.solid && half() && !fs ? cfg.sc : E.css(E.scale(cfg, 1 / dpr()));
   }
 
   // ---- 窓 ----
@@ -134,9 +142,10 @@
   function setFs(on) {
     on = !!on && window === window.top;
     if (on === fs) return fs;
+    if (on) setLock(false);
     fs = on;
     if (fs) {
-      if (host) { bindWrap(); applyClip(); }
+      if (host) { bindWrap(); applyClip(); paint(); }
       else startPlate();
     } else {
       removeEventListener("keydown", onKey, true);
@@ -144,23 +153,53 @@
       WRAP_EVENTS.forEach(([n, f, o]) => wrap.removeEventListener(n, f, o));
       wrap.style.setProperty("pointer-events", "none", "important");
       if (coverage === "off") stopPlate();
-      else { applyClip(); measure(); }
+      else { applyClip(); measure(); paint(); }
     }
     return fs;
+  }
+
+  // ---- クリック入れ替えモード ----
+  const LOCK_EVENTS = ["mousedown", "mouseup", "pointerdown", "pointerup", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend"];
+  const lockKey = (e) => { if (e.key === "Escape") setLock(false); };
+  const lockClick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    api.runtime.sendMessage({ type: "cmd", cmd: { type: "swap" } }).catch(() => {});      // background 経由で、タブの全フレームを入れ替える
+  };
+
+  // 始めるときは上下モードにする（全画面は終える）。終えても上下モードはそのまま。上下モード以外にすると自動で終わる。
+  function setLock(on) {
+    on = !!on;
+    if (on) {
+      if (fs) setFs(false);
+      if (!half()) setCoverage(lastHalf);
+    }
+    if (window !== window.top || on === !!lockEl) return;
+    if (!on) {
+      lockEl.remove(); lockEl = null;
+      removeEventListener("keydown", lockKey, true);
+      return;
+    }
+    lockEl = document.createElement("div");
+    css(lockEl, "all:initial;position:fixed;inset:0;display:block;cursor:pointer;z-index:" + Z);
+    LOCK_EVENTS.forEach((n) => lockEl.addEventListener(n, (e) => { e.preventDefault(); e.stopPropagation(); }));
+    lockEl.addEventListener("click", lockClick);
+    document.documentElement.appendChild(lockEl);
+    addEventListener("keydown", lockKey, true);
   }
 
   // ---- 操作 ----
   function setCoverage(v) {
     coverage = COVER.includes(v) ? v : "off";
-    if (coverage === "top" || coverage === "bottom") lastHalf = coverage;
+    if (half()) lastHalf = coverage;
+    else setLock(false);
     if (coverage !== "off") last = coverage;
     if (coverage === "off") { if (!fs) stopPlate(); }
     else if (!host) startPlate();
-    else { applyClip(); measure(); }
+    else { applyClip(); measure(); paint(); }
     return state();
   }
 
-  const state = () => ({ coverage, fs, ratio, measures });
+  const state = () => ({ coverage, fs, lock: !!lockEl, ratio, measures });
 
   function onMessage(m) {
     if (!m) return;
@@ -170,6 +209,7 @@
     else if (m.type === "half") setCoverage(coverage === "top" || coverage === "bottom" ? "off" : lastHalf);
     else if (m.type === "full") setCoverage(coverage === "full" ? "off" : "full");
     else if (m.type === "fullscreen") setFs(m.on == null ? !fs : m.on);
+    else if (m.type === "lock") setLock(m.on == null ? !lockEl : m.on);
     return Promise.resolve(state());
   }
 

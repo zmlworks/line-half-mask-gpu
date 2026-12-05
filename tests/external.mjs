@@ -11,14 +11,14 @@ const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " :
 
 const GESTUREFY = "{506e023c-7f2b-40a3-8066-bc5deb40aebe}";
 const extListeners = [];
-let coverage = "off";
+let coverage = "off", lockState = false;
 const sent = [];
 const api = {
   tabs: {
     query: async () => [{ id: 7 }],
     sendMessage: async (id, m) => {
       sent.push({ ...m });
-      return { coverage, fs: false };
+      return { coverage, fs: false, lock: lockState };
     }
   },
   scripting: { executeScript: async () => {} },
@@ -43,6 +43,14 @@ ok((await typesAfter(() => fire("half"))).join() === "half", "文字列 half も
 ok((await typesAfter(() => fire('{"cmd":"half"}'))).join() === "half", "パースせず送られた JSON 文字列も受け取る");
 ok((await typesAfter(() => fire({ cmd: "full" }))).join() === "full", "JSON {cmd:full} を full として渡す");
 ok((await typesAfter(() => fire("full"))).join() === "full", "文字列 full も受け取る");
+
+ok((await typesAfter(() => fire({ cmd: "lock" }))).join() === "lock", "JSON {cmd:lock} を lock として渡す");
+ok((await typesAfter(() => fire("lock"))).join() === "lock", "文字列 lock も受け取る");
+ok(sent.find((x) => x.type === "lock").on === true, "lock の開始/終了は background が決めて on を付ける（ロック中でなければ開始）", sent);
+lockState = true;
+await typesAfter(() => fire({ cmd: "lock" }));
+ok(sent.find((x) => x.type === "lock").on === false, "ロック中に lock を受けると終了（on: false）", sent);
+lockState = false;
 
 coverage = "off";
 ok((await typesAfter(() => fire({ cmd: "swap" }))).join() === "", "オフのとき swap は入れ替えを送らない（状態を見るだけ）", sent);

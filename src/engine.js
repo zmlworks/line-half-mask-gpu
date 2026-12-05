@@ -9,7 +9,7 @@
 
   const D = {
     mode: 0, ca: "#ffa000", cb: "#00288c", wa: 5, wb: 5,
-    speed: 10, aa: true, alpha: 100, rot: true, rotSpeed: 5,
+    speed: 10, aa: true, rot: true, rotSpeed: 5, solid: false, sc: "#000000",
     rndFlow: false, rndRot: false, rndWander: false,
   };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -24,7 +24,8 @@
       mode: c.mode === 1 ? 1 : 0, ca: color(c.ca, D.ca), cb: color(c.cb, D.cb),
       wa: clamp(Math.round(num(c.wa, D.wa)), 1, 200), wb: clamp(Math.round(num(c.wb, D.wb)), 1, 200),
       speed: clamp(num(c.speed, D.speed), 0, 200),
-      aa: bool(c.aa, D.aa), alpha: clamp(Math.round(num(c.alpha, D.alpha)), 5, 100), rot: bool(c.rot, D.rot), rotSpeed: clamp(num(c.rotSpeed, D.rotSpeed), 0, 90),
+      aa: bool(c.aa, D.aa), rot: bool(c.rot, D.rot), rotSpeed: clamp(num(c.rotSpeed, D.rotSpeed), 0, 90),
+      solid: bool(c.solid, D.solid), sc: color(c.sc, D.sc),
       rndFlow: bool(c.rndFlow, D.rndFlow), rndRot: bool(c.rndRot, D.rndRot), rndWander: bool(c.rndWander, D.rndWander),
     };
   }

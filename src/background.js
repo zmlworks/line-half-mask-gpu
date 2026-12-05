@@ -15,6 +15,7 @@ async function toTab(msg) {
   }
   if (!top) return null;
   if (msg.type === "get") return top;
+  if (msg.type === "lock" && msg.on == null) msg = { type: "lock", on: !top.lock };      // 入れ替えモードは、一番上のページの状態で決める
   await send(msg);
   return send({ type: "get" }, { frameId: 0 });
 }
@@ -37,6 +38,7 @@ api.runtime.onMessageExternal.addListener((m, sender) => {
   const cmd = extCmd(m);
   if (cmd === "half") return toTab({ type: "half" });
   if (cmd === "full") return toTab({ type: "full" });
+  if (cmd === "lock") return toTab({ type: "lock" });
   if (cmd === "swap") {
     return toTab({ type: "get" }).then((st) => (st && (st.coverage === "top" || st.coverage === "bottom") ? toTab({ type: "swap" }) : st || null));
   }

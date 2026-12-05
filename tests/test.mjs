@@ -7,7 +7,7 @@ import { firefox, openPage, send, setCfg, root } from "./lib.mjs";
 
 let n = 0, fails = 0;
 const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " : "FAIL"}  ${msg}${info === undefined ? "" : "  " + JSON.stringify(info).slice(0, 300)}`); };
-const SOLID = { mode: 1, ca: "#ff0000", cb: "#ff0000", wa: 5, wb: 5, speed: 0, rot: false, aa: false, alpha: 100, rndFlow: false, rndRot: false, rndWander: false, ratio: 50 };
+const SOLID = { mode: 1, ca: "#ff0000", cb: "#ff0000", wa: 5, wb: 5, speed: 0, rot: false, aa: false, rndFlow: false, rndRot: false, rndWander: false, ratio: 50 };
 const shots = path.join(root, "screenshots"), tmp = path.join(root, "tests", "out");
 fs.mkdirSync(shots, { recursive: true }); fs.mkdirSync(tmp, { recursive: true });
 

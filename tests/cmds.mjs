@@ -3,7 +3,7 @@ import { firefox, openPage, send, setCfg } from "./lib.mjs";
 
 let n = 0, fails = 0;
 const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " : "FAIL"}  ${msg}${info === undefined ? "" : "  " + JSON.stringify(info)}`); };
-const SOLID = { mode: 1, ca: "#ff0000", cb: "#ff0000", wa: 5, wb: 5, speed: 0, rot: false, aa: false, alpha: 100, ratio: 50 };
+const SOLID = { mode: 1, ca: "#ff0000", cb: "#ff0000", wa: 5, wb: 5, speed: 0, rot: false, aa: false, ratio: 50 };
 const cov = (page) => send(page, { type: "get" }).then((s) => s.coverage);
 const hostOn = (page) => page.evaluate(() => !!__lhmg.host);
 

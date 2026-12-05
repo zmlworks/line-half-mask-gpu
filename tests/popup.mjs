@@ -6,15 +6,16 @@ let n = 0, fails = 0;
 const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " : "FAIL"}  ${msg}${info === undefined ? "" : "  " + JSON.stringify(info)}`); };
 const stub = `
   (() => {
-    window.close = () => { window.__closed = true; }; window.__saved = []; window.__cmds = []; window.__clip = [];
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { __clip.push(t); } }, configurable: true }); let cov = "bottom", fs = false;
+    window.close = () => { window.__closed = true; }; window.__saved = []; window.__cmds = []; window.__opened = 0; let lock = false; let cov = "bottom", fs = false;
     window.browser = {
       storage: { local: { get: async () => ({}), set: async (o) => { __saved.push(o.lhmg); } } },
       runtime: { sendMessage: async (m) => {
         const c = m.cmd; __cmds.push(c);
-        if (c.type === "set") cov = c.coverage; if (c.type === "fullscreen") fs = !fs;
-        return { coverage: cov, fs, ratio: 50, measures: 1 };
-      } } };
+        if (c.type === "set") { cov = c.coverage; if (cov !== "top" && cov !== "bottom") lock = false; }
+        if (c.type === "fullscreen") fs = !fs;
+        if (c.type === "lock") lock = !lock;
+        return { coverage: cov, fs, lock, ratio: 50, measures: 1 };
+      }, openOptionsPage: async () => { __opened++; } } };
   })();`;
 const browser = await firefox.launch();
 const ctx = await browser.newContext({ viewport: { width: 310, height: 760 }, deviceScaleFactor: 2 });
@@ -70,18 +71,37 @@ ok(!text.includes("全画面で縞を出す"), "古い名前は残っていな�
 const wa = await box("#wa"), wb = await box("#wb");
 ok(Math.abs(wa.y - wb.y) < 2 && wb.x > wa.x + wa.width && /^白 px 黒 px$/.test((await page.locator("h2:has-text('縞の設定') + .row").innerText()).replace(/\s+/g, " ")), "幅は「白 [ ]px 黒 [ ]px」の 1 行", [wa.y, wb.y]);
 const bonus = await page.locator("h2:has-text('おまけ機能')").boundingBox(), mode = await box("#mode");
-ok(mode.y > bonus.y && mode.y < (await box("h3:has-text('Gesturefy')")).y && (await page.getAttribute("#mode", "type")) === "checkbox", "二色モードは「おまけ機能」のチェックボックス");
+ok(mode.y > bonus.y && mode.y < (await box("#help")).y && (await page.getAttribute("#mode", "type")) === "checkbox", "二色モードは「おまけ機能」のチェックボックス");
 ok(!(await page.locator("#mode").locator("xpath=ancestor::div[1]").innerText()).match(/(白黒|二色)モード.*(白|黒)/s) && !text.includes("白と黒で") , "二色モードの説明は無い");
 for (const id of ["#angle", "#dir", "#rotCw"]) ok(await page.locator(id).count() === 0, `${id}（角度・向きの設定）は無い`);
 
-// Gesturefy 用のコマンドのコピー
-const copies = ["line.half.mask.gpu@kofu.com", '{"cmd":"half"}', '{"cmd":"swap"}', '{"cmd":"full"}'];
-const btns = page.locator("button[data-copy]");
-ok(await btns.count() === 4, "コピーボタンは 4 つ（アドオン ID と 3 つのメッセージ）");
-for (let i = 0; i < 4; i++) await btns.nth(i).click();
-const clip = await page.evaluate(() => __clip);
-ok(JSON.stringify(clip) === JSON.stringify(copies), "各ボタンで正しい文字列がクリップボードに入る", clip);
-ok(clip.slice(1).every((t) => JSON.parse(t).cmd), "3 つのメッセージは JSON として読める");
+// 反転ボタンは文字でなく記号（SVG）。ツールチップは「反転」
+ok((await page.innerText("#inv")).trim() === "" && await page.locator("#inv svg").count() === 1 && await page.getAttribute("#inv", "title") === "反転", "反転ボタンは記号（SVG）で、ツールチップは「反転」");
+ok(await page.locator("#alpha").count() === 0 && !text.includes("濃さ"), "濃さの設定は無い");
+
+// クリック入れ替えモード
+ok(await page.textContent("#lock") === "クリック入れ替えモード", "ロックのボタンがある");
+await page.click("#lock");
+ok((await page.evaluate(() => __cmds.at(-1))).type === "lock" && await page.evaluate(() => __closed), "押すとロックの命令が送られ、ポップアップが閉じる");
+ok((await page.textContent("#status")).includes("クリックで入れ替え") && await page.textContent("#lock") === "クリック入れ替えを終える", "ロック中は状態と、ボタンの文字が変わる");
+await page.evaluate(() => { __closed = false; });
+await page.click("#lock");
+ok(await page.textContent("#lock") === "クリック入れ替えモード" && !(await page.evaluate(() => __closed)), "もう一度押すと終了（閉じない）");
+
+// 単色モード
+ok(await page.isDisabled("#sc") && (await page.inputValue("#sc")) === "#000000", "単色モードは最初はオフで、色は黒");
+await page.check("#solid");
+ok(await page.isEnabled("#sc"), "単色モードをオンにすると色の欄が使える");
+await page.fill("#sc", "#112233"); await page.dispatchEvent("#sc", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.solid === true && last.sc === "#112233" && !("alpha" in last), "単色モードと色が保存される（濃さは保存しない）", last);
+await page.uncheck("#solid");
+
+// Gesturefy 用のコピーは別ページ
+ok(await page.locator("button[data-copy]").count() === 0 && !text.includes("アドオン ID"), "ポップアップにコピーボタンは無い");
+await page.evaluate(() => { __closed = false; });
+await page.click("#help");
+ok(await page.evaluate(() => __opened) === 1 && await page.evaluate(() => __closed), "リンクで設定ページ（Gesturefy 用）を開いてポップアップを閉じる");
 await page.fill("#wb", "5"); await page.dispatchEvent("#wb", "change"); await page.fill("#wa", "5"); await page.dispatchEvent("#wa", "change");
 await page.waitForTimeout(1400);      // 「コピーしました」が元に戻るのを待つ
 await page.screenshot({ path: path.join(root, "screenshots/popup.png"), fullPage: true });

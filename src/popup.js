@@ -1,7 +1,7 @@
 // 設定の画面。縞の設定は storage に保存し、開いているタブへすぐ反映する。マスクの操作はいまのタブだけ（background 経由）。
 const api = globalThis.browser || globalThis.chrome;
 const E = StripeWanderEngine, $ = (id) => document.getElementById(id);
-const NUM = ["wa", "wb", "speed", "alpha", "rotSpeed"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander"], COL = ["ca", "cb"];
+const NUM = ["wa", "wb", "speed", "rotSpeed"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid"], COL = ["ca", "cb", "sc"];
 const INV = { full: "off", off: "full", top: "bottom", bottom: "top" }, NAME = { off: "オフ", full: "オン（全行）", top: "上半分から交互", bottom: "下半分から交互" };
 let cfg = Object.assign(E.defaults(), { ratio: 50 }), cur = null;
 
@@ -15,15 +15,18 @@ function showState(s) {
     b.setAttribute("aria-checked", String(!!s && b.dataset.cov === s.coverage));
     b.disabled = !s;
   });
-  $("full").disabled = $("inv").disabled = !s;
-  $("status").textContent = s ? "いまのタブ: " + NAME[s.coverage] + (s.fs ? "（全画面）" : "") : "このページでは使えません（Firefox の内部のページなど）。";
+  $("full").disabled = $("lock").disabled = $("inv").disabled = !s;
+  $("lock").textContent = s && s.lock ? "クリック入れ替えを終える" : "クリック入れ替えモード";
+  $("status").textContent = s ? "いまのタブ: " + NAME[s.coverage] + (s.fs ? "（全画面）" : "") + (s.lock ? "（クリックで入れ替え）" : "") : "このページでは使えません（Firefox の内部のページなど）。";
 }
 
 function show() {
   $("mode").checked = cfg.mode === 1;
   NUM.forEach((k) => { $(k).value = cfg[k]; });
   CHK.forEach((k) => { $(k).checked = cfg[k]; });
-  COL.forEach((k) => { $(k).value = cfg[k]; $(k).disabled = !cfg.mode; });
+  COL.forEach((k) => { $(k).value = cfg[k]; });
+  $("ca").disabled = $("cb").disabled = !cfg.mode;
+  $("sc").disabled = !cfg.solid;
   $("ratio").value = cfg.ratio;
   $("rotSpeed").disabled = !cfg.rot;
 }
@@ -41,17 +44,13 @@ document.onkeydown = (e) => {
   const c = { ArrowUp: "top", ArrowLeft: "off", ArrowRight: "full", ArrowDown: "bottom" }[e.key];
   if (c && !e.target.matches("input,select")) { e.preventDefault(); setCov(c); }
 };
+$("lock").onclick = () => ask({ type: "lock" }).then((s) => { showState(s); if (s && s.lock) close(); });
+$("help").onclick = (e) => { e.preventDefault(); api.runtime.openOptionsPage(); close(); };
 $("full").onclick = () => ask({ type: "fullscreen" }).then((s) => { showState(s); if (s && s.fs) close(); });
 $("mode").onchange = () => { cfg.mode = $("mode").checked ? 1 : 0; save(); };
 NUM.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
 CHK.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).checked; save(); }; });
 COL.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
 $("ratio").onchange = () => { cfg.ratio = $("ratio").value; save(); };
-document.querySelectorAll("[data-copy]").forEach((b) => {
-  b.onclick = () => navigator.clipboard.writeText(b.previousElementSibling.textContent).then(() => {
-    b.textContent = "コピーしました";
-    setTimeout(() => { b.textContent = "コピー"; }, 1200);
-  });
-});
 api.storage.local.get("lhmg").then((r) => { cfg = Object.assign(E.normalize(r.lhmg), { ratio: clampRatio(r.lhmg && r.lhmg.ratio) }); show(); });
 ask({ type: "get" }).then(showState);

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行の半分マスク GPU: Gesturefy に書くコマンド</title>
+<style>
+  body { font: 15px/1.6 sans-serif; margin: 0 auto; padding: 24px 16px; max-width: 640px; background: #f6f4ef; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  ol { padding-left: 1.4em; }
+  .copy { display: flex; align-items: center; gap: 10px; margin: 6px 0; padding: 8px 10px; background: #fff; border: 1px solid #ccc; border-radius: 8px; }
+  .copy b { width: 16em; font-weight: normal; }
+  .copy code { flex: 1; font-size: 14px; word-break: break-all; }
+  .copy button { padding: 5px 12px; font-size: 14px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #111; }
+  .note { font-size: 13px; color: #555; }
+</style>
+</head>
+<body>
+<h1>Gesturefy に書くコマンド</h1>
+<p><a href="https://github.com/Robbendebiene/Gesturefy">Gesturefy</a> の設定でジェスチャーを追加し、次のように設定します。</p>
+<ol>
+  <li>コマンドに「<b>他のアドオンにメッセージを送る</b>」を選ぶ</li>
+  <li>「アドオン ID」に下の ID を入れる</li>
+  <li>「メッセージをパース」をオンにする</li>
+  <li>「メッセージ」に、ジェスチャーごとに下のどれかを入れる</li>
+</ol>
+<div class="copy"><b>アドオン ID</b><code>line.half.mask.gpu@kofu.com</code><button type="button" data-copy>コピー</button></div>
+<div class="copy"><b>上下モードの開始/終了</b><code>{"cmd":"half"}</code><button type="button" data-copy>コピー</button></div>
+<div class="copy"><b>上下の入れ替え</b><code>{"cmd":"swap"}</code><button type="button" data-copy>コピー</button></div>
+<div class="copy"><b>全行マスクの開始/終了</b><code>{"cmd":"full"}</code><button type="button" data-copy>コピー</button></div>
+<div class="copy"><b>クリック入れ替えモードの開始/終了</b><code>{"cmd":"lock"}</code><button type="button" data-copy>コピー</button></div>
+<p class="note">メッセージは、文字列の half / swap / full / lock だけでも同じ動きです。</p>
+<script src="options.js"></script>
+</body>
+</html>

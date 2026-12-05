@@ -23,10 +23,12 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 
 ツールバーのボタンを押すと設定の画面が出ます。
 
-- 十字: **オン**（全行をまるごと）/ **上半分**（1 行目の上半分から交互）/ **下半分**（1 行目の下半分から交互）/ **オフ**。矢印キーでも選べます。**いまのタブだけ**に効きます。真ん中の **反転** ボタンは、押すたびにオン↔オフ、上半分↔下半分を切り替えます。
+- 十字: **オン**（全行をまるごと）/ **上半分**（1 行目の上半分から交互）/ **下半分**（1 行目の下半分から交互）/ **オフ**。矢印キーでも選べます。**いまのタブだけ**に効きます。真ん中の **反転**（⇅ の記号）ボタンは、押すたびにオン↔オフ、上半分↔下半分を切り替えます。
 - **全画面モード**（押すとポップアップは閉じ、画面のどこかをクリックで終了）: 縞が画面全体を覆います。縞の下のページは操作できません（クリック、リンク、文字の選択、ホイール、スクロールのキー）。**画面のどこかを 1 回クリック**すると終わります（右クリック、中クリック、Esc でも終わります）。終わると、全画面の前のマスクに戻ります。
-- マスクの割合（50〜90%）と、縞の設定: 白・黒の幅（`白 [ ]px 黒 [ ]px` の 1 行）、速さ、アンチエイリアス、濃さ、回転の速さ、ゆっくりランダム（流れの速さ・回転の速さ・うろつき）。縞の設定は開いているタブすべてにすぐ反映されます。
-- **おまけ機能**: 二色モード（チェックボックスで切り替え、色を 2 つ選びます）。その下に、Gesturefy に書くアドオン ID と 3 つのメッセージのコピーボタンがあります。
+- マスクの割合（50〜90%）と、縞の設定: 白・黒の幅（`白 [ ]px 黒 [ ]px` の 1 行）、速さ、**単色モード**、アンチエイリアス、回転の速さ、ゆっくりランダム（流れの速さ・回転の速さ・うろつき）。縞の設定は開いているタブすべてにすぐ反映されます。
+- **単色モード**（既定の色は黒）: 縞のかわりに一色で窓を埋めます。**上下モードのときだけ**です。全行（オン）と全画面モードは、単色モードにしていても縞です。濃さの設定はなくしました（保存された古い値は使いません）。
+- **クリック入れ替えモード**: 上下モードのまま、画面全体を透明な板でふさぎます。ページには何も届かず（クリック、右クリック、ダブルクリック、ポインターの動き、文字の選択、入力欄へのフォーカス）、**クリックするたびに上半分と下半分が入れ替わります**。ホイールのスクロールは通ります（内側のスクロール領域には届きません。キーボードも通常どおり使えます）。ポップアップのボタンをもう一度押すか、Esc、Gesturefy の `lock` で終わります。始めたとき、上下モードでなければ上下モード（直前の半面。なければ下半分）にします。終えても上下モードは残ります。全行・オフ・全画面にすると自動で終わり、全画面とは同時に使えません。
+- **おまけ機能**: 二色モード（チェックボックスで切り替え、色を 2 つ選びます）。その下の「Gesturefy に書くコマンド」のリンクで、アドオン ID とメッセージをコピーするページ（`options.html`、アドオンの設定ページ）が開きます。
 - **ズームの割り戻し**: 幅（px）と速さ（px/秒）は**画面の画素**の単位です。ブラウザのズームを変えても（拡大・縮小しても）、縞の太さと流れの速さは画面上で同じに保たれます（CSS の幅を `1 / devicePixelRatio` 倍にして作り直します。ズームの変化は `matchMedia` の解像度の変化と `resize` で拾います）。ピンチズーム（`visualViewport.scale`）には対応していません（見送りました。ページ上の縞が `visualViewport` の拡大の中で動くため、割り戻しだけでは合いません）。
 - **縞の角度と流れの向きは、マスクを始めるたびにランダム**です（設定はありません）。縞が水平に近づかないよう、角度は縦から ±57°（水平から 33° 以上）に限ります。回転しても、うろつきや回転の速さのランダムな変化があっても、この範囲の端で滑らかに折り返して往復します（板の角度を `57° × sin ψ` とし、ψ を一定の速さで進めるので、端でゆるやかに向きが変わり、真ん中でちょうど「回転の速さ」になります）。設定を変えて板が作り直されるあいだ（ズーム、ウィンドウの大きさ、設定の変更）は、同じ角度と向きのままです。
 - ショートカット（Firefox の「拡張機能のショートカットを管理」で変えられます）: **Alt+Shift+W** マスクのオンオフ、**Alt+Shift+Q** 上半分と下半分の入れ替え、**Alt+Shift+Z** 全画面のオンオフ。
@@ -37,9 +39,9 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 
 ## Gesturefy から使う
 
-以下の ID とメッセージは、ポップアップの「おまけ機能」の下のコピーボタンでコピーできます。
+以下の ID とメッセージは、ポップアップの「Gesturefy に書くコマンド」のリンクから開くページ（`screenshots/gesturefy.png`）のコピーボタンでコピーできます。
 
-[Gesturefy](https://github.com/Robbendebiene/Gesturefy) のコマンド「他のアドオンにメッセージを送る」（英語では Send message to other add-on）で、いま見ているタブのマスクを操作できます。ジェスチャーを 3 つ作り、それぞれ次のようにします。
+[Gesturefy](https://github.com/Robbendebiene/Gesturefy) のコマンド「他のアドオンにメッセージを送る」（英語では Send message to other add-on）で、いま見ているタブのマスクを操作できます。ジェスチャーを 4 つまで作り、それぞれ次のようにします。
 
 1. Gesturefy の設定でジェスチャーを追加し、コマンドに **他のアドオンにメッセージを送る** を選びます。
 2. **アドオン ID** に `line.half.mask.gpu@kofu.com` を入れます（`about:debugging` に出る内部 UUID ではなく、この ID です）。
@@ -51,18 +53,20 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 | 上下モードの開始と終了 | `{"cmd":"half"}` |
 | 上下の入れ替え（半面のマスクが出ているとき） | `{"cmd":"swap"}` |
 | 行全体（文字全部）のマスクの開始と終了 | `{"cmd":"full"}` |
+| クリック入れ替えモードの開始と終了 | `{"cmd":"lock"}` |
 
 - **half**: オフ、または行全体のマスクのときは、半面のマスクを始めます（直前に使っていた上半分／下半分。まだ一度も半面を使っていなければ、1 行目の下半分から交互）。すでに半面のマスクが出ていれば、終了します。
 - **swap**: 半面のマスクが出ているときだけ、上半分と下半分を入れ替えます。オフや行全体のときは何もしません。
 - **full**: 行全体（十字の「オン」と同じ、各行をまるごと覆う）の開始と終了です。半面のマスクが出ていても、行全体に切り替えます。
+- **lock**: クリック入れ替えモードの開始と終了です（上のとおり、始めると上下モードになります）。
 
-メッセージは、文字列の `half` / `swap` / `full` だけでも同じ動きです（「メッセージをパース」がオフのとき向け）。Gesturefy 以外のアドオンから届いたメッセージは受けません。
+メッセージは、文字列の `half` / `swap` / `full` / `lock` だけでも同じ動きです（「メッセージをパース」がオフのとき向け）。Gesturefy 以外のアドオンから届いたメッセージは受けません。
 
 ## インストール（一時的な読み込み）
 
 署名のない試作なので、公開版の Firefox には常設できません。Firefox のパソコン版で、次の「一時的なアドオンの読み込み」で試せます。
 
-1. [Releases](https://github.com/zmlworks/line-half-mask-gpu/releases) の `line-half-mask-gpu-0.3.0.zip` を、好きなフォルダーに**展開**します（このリポジトリを使うなら `src/` がそれです）。
+1. [Releases](https://github.com/zmlworks/line-half-mask-gpu/releases) の `line-half-mask-gpu-0.4.0.zip` を、好きなフォルダーに**展開**します（このリポジトリを使うなら `src/` がそれです）。
 2. Firefox のアドレス欄に `about:debugging#/runtime/this-firefox` と入れて開きます。
 3. 「一時的なアドオンを読み込む」を押し、展開したフォルダーの `manifest.json` を選びます。
 4. ツールバーにボタンが出ます。使うタブでボタンを押して十字から選びます（拡張を入れる前から開いていたタブも、そのまま使えます）。
@@ -72,17 +76,19 @@ Firefox を終了すると外れるので、使うたびに 3 をやりなおし
 ## 試験
 
 ```
-node tests/engine.mjs     # 縞の計算、ズームの割り戻し、角度の制限（80）
+node tests/engine.mjs     # 縞の計算、ズームの割り戻し、角度の制限（82）
 node tests/lines.mjs      # 行の窓の計算（8）
 node tests/cmds.mjs       # 半面・全行の開始/終了と入れ替え（15）
-node tests/external.mjs   # Gesturefy からの外部メッセージ（15）
+node tests/external.mjs   # Gesturefy からの外部メッセージ（19）
 node tests/test.mjs       # Playwright の Firefox で、動きと画素、ズーム、角度（54）
-node tests/popup.mjs      # 設定の画面、反転ボタン、コピー（27）
+node tests/popup.mjs      # 設定の画面、反転ボタン、ロック、単色モード（35）
+node tests/options.mjs    # Gesturefy 用のコピーのページ（5）
+node tests/lock.mjs       # クリック入れ替えモードと単色モード（29）
 tests/e2e.sh              # web-ext で本物の拡張として読み込み、ショートカットと本物のクリックで確認
 node tests/shots.mjs      # 見た目の画面写真
 ```
 
-Gesturefy からの 3 つのコマンド（`half` / `swap` / `full`。JSON と文字列、Gesturefy 以外は無視、swap は半面のときだけ）は `tests/cmds.mjs` と `tests/external.mjs` で確認しています。
+Gesturefy からの 4 つのコマンド（`half` / `swap` / `full` / `lock`。JSON と文字列、Gesturefy 以外は無視、swap は半面のときだけ）は `tests/cmds.mjs` と `tests/external.mjs` で確認しています。
 
 主な確認（`tests/test.mjs`）:
 
@@ -97,7 +103,7 @@ Gesturefy からの 3 つのコマンド（`half` / `swap` / `full`。JSON と�
 - **全画面**: 画面のすべてが縞で覆われる（700,000 画素すべて）。どの位置でも縞の板がポインターを受け、ページには届かない。ホイール、Space、PageDown、End でページが動かない。下のリンクは押されない。1 回のクリックで終わり、元のマスクに戻る（画素で照合）。終わったあとはリンクを押せる。Esc と右クリックでも終わる。設定を変えて板が作り直されても、ワンクリックで終わる。
 - 本物の拡張として読み込んだ Firefox（`tests/e2e.sh`）で、Alt+Shift+W でマスクが出る → Alt+Shift+Z で全画面になりポインターが縞に届く → 本物のクリックで全画面が終わる → Alt+Shift+W で消える、をページ側から確認しています（`screenshots/e2e-*.png`）。
 
-画面写真（`screenshots/`）: `lines-bottom.png` `lines-top.png` `lines-full.png`（赤の単色、画素照合用）、`mask-bw.png` `mask-twocolor.png` `mask-full-rows-scrolled.png` `twocolor.png` `zoom-200.png`（本物の縞）、`fullscreen.png` `fullscreen-stripes.png`、`scrolled-2500.png`、`popup.png`、`e2e-mask.png` `e2e-fullscreen.png`（本物の拡張）。
+画面写真（`screenshots/`）: `lines-bottom.png` `lines-top.png` `lines-full.png`（赤の単色、画素照合用）、`mask-bw.png` `mask-twocolor.png` `mask-full-rows-scrolled.png` `twocolor.png` `zoom-200.png`（本物の縞）、`fullscreen.png` `fullscreen-stripes.png`、`scrolled-2500.png`、`popup.png` `gesturefy.png`、`e2e-mask.png` `e2e-fullscreen.png`（本物の拡張）。
 
 ## 負荷の測定（正直な結果）
 
@@ -135,4 +141,4 @@ Gesturefy からの 3 つのコマンド（`half` / `swap` / `full`。JSON と�
 
 ## ファイル
 
-`src/engine.js` 縞の計算（縞うろつき ブラウザ試作と同じ）/ `src/lines.js` 行の位置の測定（ライトと同じ分け方）/ `src/content.js` 重ね・窓・全画面 / `src/background.js` ショートカットとポップアップの橋渡し / `src/popup.*` 設定の画面。
+`src/engine.js` 縞の計算（縞うろつき ブラウザ試作と同じ）/ `src/lines.js` 行の位置の測定（ライトと同じ分け方）/ `src/content.js` 重ね・窓・全画面 / `src/background.js` ショートカットとポップアップの橋渡し / `src/popup.*` 設定の画面 / `src/options.*` Gesturefy 用のコピーのページ。

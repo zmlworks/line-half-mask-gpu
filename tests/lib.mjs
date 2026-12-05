@@ -19,7 +19,7 @@ export const stub = `
     const L = [], M = []; let data = {};
     window.__send = (m) => M.map((f) => f(m));
     window.browser = {
-      runtime: { onMessage: { addListener: (f) => M.push(f) } },
+      runtime: { onMessage: { addListener: (f) => M.push(f) }, sendMessage: async (m) => { window.__sent = (window.__sent || []).concat([m]); return m.type === "cmd" ? Promise.all(__send(m.cmd)) : null; } },
       storage: {
         local: { get: async (k) => ({ [k]: data[k] }), set: async (o) => { for (const k in o) { const old = data[k]; data[k] = o[k]; L.forEach((f) => f({ [k]: { oldValue: old, newValue: o[k] } }, "local")); } } },
         onChanged: { addListener: (f) => L.push(f) } } };
