@@ -36,5 +36,5 @@ const js = await page.evaluate(() => { const t0 = performance.now(); const r = _
 await page.waitForTimeout(300);
 out.push(await run("玉が走っている"));
 const kids = await page.evaluate(() => __lhmg.orbEl ? __lhmg.orbEl.children.length : 0);
-console.log(JSON.stringify({ viewport: `${W}x${H}@${DPR}`, measure_ms: +t.toFixed(1), orb_start_ms: +js.toFixed(1), sparkles_in_pass: kids - 1, runs: out }, null, 1));
+console.log(JSON.stringify({ viewport: `${W}x${H}@${DPR}`, measure_ms: +t.toFixed(1), orb_start_ms: +js.toFixed(1), orb_children: kids, runs: out }, null, 1));
 await browser.close();

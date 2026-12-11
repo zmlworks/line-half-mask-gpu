@@ -262,10 +262,9 @@
   }
 
   // ---- 紫の玉 ----
-  // 上下モードで、見えている隙間（上を隠す行の下半分と、下を隠す行の上半分のあいだ）を、紫のもやの玉が右端から左端へ流れ、通った字がきらめく。
+  // 上下モードで、見えている隙間（上を隠す行の下半分と、下を隠す行の上半分のあいだ）を、半透明で縁のはっきりした紫の玉が右端から左端へ流れ、玉の下の字は色が反転する（きらめき）。玉の下のほかの部分は紫で少し見えにくくなる。
   // 1 回流れ終わるたびに上下を入れ替える（隙間が 1 行下に移る）。画面の下まで来たら終わり、上下は始める前の向きに戻す。
-  const ORB_TAIL = 800, SPARKS = 240, STAR = "polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)";
-  const hidesTop = (r) => (r % 2 === 0) !== (coverage === "bottom");
+    const hidesTop = (r) => (r % 2 === 0) !== (coverage === "bottom");
 
   function stopOrb(restore) {
     clearTimeout(orbTimer);
@@ -283,7 +282,7 @@
     if (!half()) setCoverage(lastHalf);
     orbOn = true; orbPhase = coverage; orbRow = -Infinity;
     orbEl = document.createElement("div");
-    orbEl.style.cssText = "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block;z-index:" + Z;
+    orbEl.style.cssText = "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block";
     document.documentElement.appendChild(orbEl);
     measure();                                                  // 行の位置つきで測り直す
     nextPass(true);
@@ -309,37 +308,35 @@
   }
 
   function runPass(r, a, b, g) {
-    const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100;
     const speed = Math.max(1, cfg.orbSpeed / dpr()), h0 = a.bottom - a.top, h1 = b.bottom - b.top;
     const D = Math.min((g.yB - g.yA) * 1.35 + 4, 2.5 * Math.max(h0, h1)), T = Math.max(0.3, (g.right - g.left) / speed);
-    const frag = document.createDocumentFragment(), orb = document.createElement("div");
-    orb.style.cssText = `all:initial;position:absolute;left:0;top:${g.cy - D / 2}px;width:${D}px;height:${D}px;display:block;border-radius:50%;will-change:transform;` +
-      "background:radial-gradient(closest-side,rgba(176,80,255,.8),rgba(150,60,230,.5) 45%,rgba(130,50,210,0))";
-    orb.animate([{ transform: `translateX(${g.right - D / 2}px)`, opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { transform: `translateX(${g.left - D / 2}px)`, opacity: 0 }],
-      { duration: T * 1000, easing: "linear", fill: "both" });
-    frag.appendChild(orb);
-    // きらめく字: この 2 行の、見えている半分にある字。玉の縁が届くときに始まる（玉は一定の速さなので、始まる時刻は字の位置で決まる）。
-    const chars = L.collectLines(own, { view: { left: -W, top: -H, right: 2 * W, bottom: 2 * H }, band: { top: a.top - sy, bottom: b.bottom - sy } }).chars;
-    const stride = Math.max(1, Math.ceil(chars.length / SPARKS)), z = Math.max(10, Math.min(26, Math.min(h0, h1) * 0.8));
-    chars.forEach((c, i) => {
-      if (i % stride) return;
-      const x = c.left + c.width / 2 + sx, yc = c.top + c.height / 2 + sy;
-      const y = yc >= a.top && yc <= a.bottom ? a.top + h0 * (1 + frac) / 2 : yc >= b.top && yc <= b.bottom ? b.top + h1 * (1 - frac) / 2 : null;
-      if (y === null || x < g.left || x > g.right) return;
-      const s = document.createElement("div");
-      s.style.cssText = `all:initial;position:absolute;left:${x - z / 2}px;top:${y - z / 2}px;width:${z}px;height:${z}px;display:block;opacity:0;clip-path:${STAR};` +
-        "background:radial-gradient(circle,#fff 0,#ecd0ff 22%,#a855ff 60%,#7a2cff 100%)";
-      s.animate([{ opacity: 0, transform: "scale(.2) rotate(0deg)" }, { offset: 0.25, opacity: 1, transform: "scale(1.2) rotate(45deg)" }, { offset: 0.5, opacity: 0.5, transform: "scale(.7) rotate(90deg)" },
-        { offset: 0.75, opacity: 1, transform: "scale(1) rotate(135deg)" }, { opacity: 0, transform: "scale(.2) rotate(180deg)" }],
-        { duration: ORB_TAIL, delay: Math.max(0, (g.right - x - D * 0.3) / speed) * 1000, fill: "both" });
-      frag.appendChild(s);
-    });
-    orbEl.replaceChildren(frag);
+    const orb = document.createElement("div");
+    orb.style.cssText = `all:initial;position:absolute;left:0;top:${g.cy - D / 2}px;width:${D}px;height:${D}px;display:block;border-radius:50%;z-index:${Z};will-change:transform;` +
+      "background:rgba(120,45,200,.5)";
+    // 色反転（きらめき）: ページの文字の写しを白にして差の合成（mix-blend-mode: difference）で重ね、玉の円で切り抜く。字幕反転アドオンと同じ差の合成。
+    // 祖先に z-index や clip-path があると差の合成がページに届かないので、玉と写しはそれぞれ最前面の重ね順にし、台（orbEl）には z-index を付けない。
+    const ink = document.createElement("div"), bs = getComputedStyle(document.body), br = document.body.getBoundingClientRect();
+    ink.append(...[...document.body.cloneNode(true).childNodes].filter((n) => !(n.nodeType === 1 && own(n))));
+    ink.style.cssText = `all:initial;position:absolute;left:${br.left + scrollX}px;top:${br.top + scrollY}px;width:${br.width}px;box-sizing:border-box;display:block;` +
+      `padding:${bs.paddingTop} ${bs.paddingRight} ${bs.paddingBottom} ${bs.paddingLeft};border-style:solid;border-color:transparent;border-width:${bs.borderTopWidth} ${bs.borderRightWidth} ${bs.borderBottomWidth} ${bs.borderLeftWidth};` +
+      `font:${bs.fontStyle} ${bs.fontWeight} ${bs.fontSize}/${bs.lineHeight} ${bs.fontFamily};letter-spacing:${bs.letterSpacing};word-spacing:${bs.wordSpacing};text-align:${bs.textAlign};direction:${bs.direction};` +
+      `pointer-events:none;z-index:${Z};mix-blend-mode:difference;color:#fff`;
+    for (const e of ink.querySelectorAll("*")) {
+      e.style.setProperty("color", "#fff", "important"); e.style.setProperty("-webkit-text-fill-color", "#fff", "important");
+      e.style.setProperty("background", "transparent", "important"); e.style.setProperty("text-shadow", "none", "important");
+      e.style.setProperty("box-shadow", "none", "important"); e.style.setProperty("mix-blend-mode", "normal", "important");
+    }
+    ink.querySelectorAll("img,svg,video,canvas,iframe,object,embed,input,textarea,select,script,style,link").forEach((e) => e.remove());
+    const ox = br.left + scrollX, oy = br.top + scrollY, clip = (x) => `circle(${D / 2}px at ${x - ox}px ${g.cy - oy}px)`;
+    const fade = [{ opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { opacity: 0 }], timing = { duration: T * 1000, easing: "linear", fill: "both" };
+    orb.animate([{ transform: `translateX(${g.right - D / 2}px)`, opacity: 0 }, { ...fade[1] }, { ...fade[2] }, { transform: `translateX(${g.left - D / 2}px)`, opacity: 0 }], timing);
+    ink.animate([{ clipPath: clip(g.right), opacity: 0 }, { ...fade[1] }, { ...fade[2] }, { clipPath: clip(g.left), opacity: 0 }], timing);
+    orbEl.replaceChildren(orb, ink);
     orbTimer = setTimeout(() => {
       orbRow = r + 1;
       setCoverage(coverage === "top" ? "bottom" : "top");      // 交替: 次の隙間は 1 行下
       nextPass(false);
-    }, T * 1000 + ORB_TAIL);
+    }, T * 1000);
   }
 
   // ---- 操作 ----

@@ -3,7 +3,7 @@ import path from "path";
 import { firefox, openPage, send, setCfg, freeze } from "./lib.mjs";
 const dir = process.argv[2] || "screenshots";
 const browser = await firefox.launch();
-for (const [name, cfg, dpr] of [["orb-stripes", { mode: 1, wa: 6, wb: 6, speed: 0, rot: false }, 1], ["orb-solid-dpr2", { mode: 1, solid: true, sc: "#222222", speed: 0, rot: false }, 2]]) {
+for (const [name, cfg, dpr] of [["orb-stripes", { mode: 1, wa: 6, wb: 6, speed: 0, rot: false }, 1], ["orb-solid", { mode: 1, solid: true, sc: "#222222", speed: 0, rot: false }, 1]]) {
   const { ctx, page } = await openPage(browser, { file: "sample.html", w: 1000, h: 520, dpr });
   await setCfg(page, { ...cfg, ratio: 50, orbSpeed: 150 });
   await send(page, { type: "set", coverage: "bottom" });

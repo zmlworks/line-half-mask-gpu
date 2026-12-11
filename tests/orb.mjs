@@ -1,4 +1,4 @@
-// 紫の玉（隙間を右から左へ流れ、字がきらめき、1 回ごとに上下を交替する）の確認（Playwright の Firefox）。使い方: node tests/orb.mjs
+// 紫の玉（隙間を右から左へ流れ、玉の下の字は色が反転し、1 回ごとに上下を交替する）の確認（Playwright の Firefox）。使い方: node tests/orb.mjs
 import { firefox, openPage, send, setCfg } from "./lib.mjs";
 
 let n = 0, fails = 0;
@@ -9,15 +9,18 @@ const CFG = { mode: 1, ca: "#ff0000", cb: "#ff0000", wa: 5, wb: 5, speed: 0, rot
 const para = "日本語の長い段落です。行の上半分と下半分を交互に覆います。This English sentence is mixed in so that the line wraps。";
 const html = `<!doctype html><meta charset=utf-8><style>body{margin:0;padding:20px 40px;font:20px/32px "Noto Sans CJK JP",sans-serif}p{margin:0;width:640px}</style>${Array.from({ length: 40 }, (_, i) => `<p>${i}. ${para}${para}</p>`).join("")}`;
 const st = (page) => send(page, { type: "get" });
-// 玉と字のきらめきを、アニメーションを止めて見る（t は玉のアニメーションの時刻 ms）。
+// 玉と色反転の写しを、アニメーションを止めて見る（t は玉のアニメーションの時刻 ms）。
 const probe = (page, t) => page.evaluate((ms) => {
   const o = __lhmg.orbEl;
   if (!o) return null;
-  const kids = [...o.children], orb = kids[0], a = orb.getAnimations()[0];
+  const kids = [...o.children], orb = kids[0], ink = kids[1], a = orb.getAnimations()[0], ia = ink && ink.getAnimations()[0];
   a.pause(); a.currentTime = ms;
-  const r = orb.getBoundingClientRect();
-  return { cx: r.left + r.width / 2 + scrollX, cy: r.top + r.height / 2 + scrollY, d: r.width, dur: a.effect.getTiming().duration, kids: kids.length - 1, z: o.style.zIndex,
-    sparks: kids.slice(1).map((s) => { const q = s.getBoundingClientRect(); return { x: q.left + q.width / 2 + scrollX, y: q.top + q.height / 2 + scrollY, w: q.width, anim: s.getAnimations().length }; }) };
+  if (ia) { ia.pause(); ia.currentTime = ms; }
+  const r = orb.getBoundingClientRect(), cs = getComputedStyle(orb);
+  return { cx: r.left + r.width / 2 + scrollX, cy: r.top + r.height / 2 + scrollY, d: r.width, dur: a.effect.getTiming().duration, kids: kids.length,
+    z: orb.style.zIndex, bg: cs.backgroundColor, img: cs.backgroundImage, radius: cs.borderRadius,
+    ink: ink && { blend: getComputedStyle(ink).mixBlendMode, clip: getComputedStyle(ink).clipPath, z: ink.style.zIndex, anim: !!ia,
+      text: ink.textContent.replace(/\s/g, "").length, body: document.body.textContent.replace(/\s/g, "").length } };
 }, t);
 // 見える隙間: 隠す窓（rects）の隣り合うもののあいだ。
 const gaps = (page) => page.evaluate(() => {
@@ -37,7 +40,8 @@ const browser = await firefox.launch();
   const start = s.coverage;
   const p = await probe(page, 0);
   const g = (await gaps(page)).filter((x) => x.cy > 0)[0];
-  ok(p && p.z === "2147483647", "玉の台は最前面", p && p.z);
+  ok(p && p.z === "2147483647", "玉は最前面", p && p.z);
+  ok(p.bg === "rgba(120, 45, 200, 0.5)" && p.img === "none" && p.radius === "50%", "玉は、均質な半透明の紫の円（ぼかし・もやなし）", { bg: p.bg, img: p.img });
   ok(g && near(p.cy, g.cy, 2), "玉は一番上の見える隙間の中心を通る", { orb: p && p.cy, gap: g });
   ok(p.d >= g.bottom - g.top && p.d <= 2.5 * 32, "玉は隙間を覆い、マスクに少し重なる大きさ", { d: p.d, gap: g.bottom - g.top });
   const p1 = await probe(page, 100), p2 = await probe(page, 250), pe = await probe(page, p.dur);
@@ -45,17 +49,17 @@ const browser = await firefox.launch();
   ok(pe.cx < p.cx && near((p.cx - pe.cx) / (p.dur / 1000), SPEED, SPEED * 0.05), "1 回の長さは、右端から左端までの距離 ÷ 速さ", { dur: p.dur, from: p.cx, to: pe.cx });
   const gw = await page.evaluate(() => [...document.querySelectorAll("p")][0].getBoundingClientRect());
   ok(near(p.cx, gw.right + 0, 40 + 20), "始点は文の右端", { x: p.cx, right: gw.right });
-  ok(p.kids > 20 && p.kids <= 240 && p.sparks.every((q) => q.anim === 1), "きらめきの星がたくさん出る（上限 240）。どれも合成側のアニメーション 1 つ", p.kids);
-  const rects = await page.evaluate(() => __lhmg.rects);
-  const hidden = (x, y) => rects.some((r) => x >= r.x && x <= r.x + r.w && y > r.y + 1 && y < r.y + r.h - 1);
-  ok(p.sparks.every((q) => !hidden(q.x, q.y)), "きらめきは、見えている半分の上にだけ出る");
-  const inGap = p.sparks.filter((q) => q.y >= g.top - 32 && q.y <= g.bottom + 32).length;
-  ok(inGap === p.sparks.length, "きらめきは玉の通る隙間をはさむ 2 行の字の上", { inGap, all: p.sparks.length });
+  ok(p.kids === 2 && p.ink && p.ink.blend === "difference" && p.ink.z === "2147483647" && p.ink.anim, "色反転の写しが 1 つ、差の合成（difference）で最前面にあり、合成側のアニメーションで動く", p.ink);
+  ok(p.ink && p.ink.text === p.ink.body && p.ink.text > 100, "写しはページの文字をすべて含む", p.ink && [p.ink.text, p.ink.body]);
+  const m = p.ink && /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/.exec(p.ink.clip);
+  ok(m && near(+m[1], p.d / 2, 0.6) && near(+m[2], p.cx, 1) && near(+m[3], p.cy, 1), "反転は玉の円の中だけ（写しの切り抜きが玉と重なる）", { clip: p.ink && p.ink.clip, orb: [p.cx, p.cy, p.d] });
+  const p3 = await probe(page, 200), m3 = /at ([\d.]+)px/.exec(p3.ink.clip);
+  ok(m3 && near(+m3[1], p3.cx, 1), "反転の円は玉と一緒に動く", { clip: m3 && +m3[1], orb: p3.cx });
   const hostKids = await page.evaluate(() => [...document.documentElement.children].filter((e) => e !== __lhmg.orbEl && __lhmg.orbEl.contains(e)).length);
   ok(hostKids === 0, "玉の台は文書の直下に 1 つだけ");
 
   // 1 回流れたら交替して、次の隙間は 1 行下
-  await page.waitForTimeout(p.dur + 800 + 400);
+  await page.waitForTimeout(p.dur + 250);
   s = await st(page);
   ok(s.coverage !== start && s.orb, "1 回流れたら上下が入れ替わる（交替）", s);
   const q = await probe(page, 0);
@@ -65,7 +69,7 @@ const browser = await firefox.launch();
 
   // 流れている途中で手で上下を入れ替えても、次の玉は見える隙間を通る
   await send(page, { type: "swap" });
-  await page.waitForTimeout(q.dur + 800 + 400);
+  await page.waitForTimeout(q.dur + 250);
   const q2 = await probe(page, 0), g3 = (await gaps(page)).filter((x) => near(x.cy, q2.cy, 2));
   ok(q2 && q2.cy > q.cy && g3.length === 1, "途中で手で上下を入れ替えても、次の玉は見える隙間の中心を通る", { before: q.cy, after: q2 && q2.cy, gaps: g3 });
 
@@ -76,7 +80,7 @@ const browser = await firefox.launch();
 
   // もう一度始める → 最初から
   await send(page, { type: "orb", on: true });
-  await page.waitForTimeout(p.dur + 800 + 400);
+  await page.waitForTimeout(p.dur + 250);
   const mid = await probe(page, 0);
   s = await send(page, { type: "orb", on: true });
   const again = await probe(page, 0);

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "行の半分マスク GPU",
-  "version": "1.0.92",
+  "version": "1.0.93",
   "description": "横書きの文章で、行の上半分と下半分を交互に、回転しながら流れる縞で覆います。縞は一枚の板で、動きは transform のアニメーションだけ（毎フレームの JavaScript なし）。全画面モードとクリック入れ替えモードもあります。",
   "browser_specific_settings": {
     "gecko": {
