@@ -1,5 +1,7 @@
 // 行の位置の測定（行の半分マスク ライトの行の分け方と同じ）。
 // collectLines: 本文の文字から、横書きの行の四角（ビューポート座標）を、DOM 順に通しの行番号つきで返す。
+// 句点: opt（{ view }）を渡すと、表示の範囲 view の中にある「。」「．」と、文の終わりの「.」（直後が空白か文字列の終わり。「...」の最後は除く）の
+// 四角（ビューポート座標）を、戻り値の配列の marks に入れる。数字の間の「.」は、直後が空白でないので対象にならない。
 // bands: 行ごとの上半分／下半分（割合 ratio）を、範囲 view の中の四角にして返す。
 (() => {
   if (globalThis.LineHalfMaskLines) return;
@@ -9,6 +11,7 @@
     "OPTION", "SVG", "CANVAS", "VIDEO", "AUDIO", "IMG", "RT", "RP"
   ]);
   let own = () => false; // 自分の重ねの中の要素かどうか
+  const PUNCT = /[。．]|\.(?=\s|$)/g, MAX_MARKS = 800;
 
   function isSkippedElement(el) {
     if (!el || own(el)) return true;
@@ -118,8 +121,27 @@
     while ((n = walker.nextNode())) out.push(n);
   }
 
-  function collectLinesIn() {
-    if (!document.body) return [];
+  // 文字列 node の中の句点を探して、四角を marks に足す。clip は祖先の overflow で切られる範囲。
+  function scanMarks(node, el, list, clip, view, marks, range) {
+    let near = false;
+    for (let i = 0; i < list.length && !near; i++) near = list[i].bottom > view.top && list[i].top < view.bottom;
+    if (!near) return;
+    const text = node.nodeValue;
+    PUNCT.lastIndex = 0;
+    for (let m; marks.length < MAX_MARKS && (m = PUNCT.exec(text)); ) {
+      if (m[0] === "." && text[m.index - 1] === ".") continue;
+      range.setStart(node, m.index); range.setEnd(node, m.index + 1);
+      const r = range.getClientRects()[0];
+      if (!r || r.width <= 0 || r.height <= 0) continue;
+      const v = visibleBox({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, clip }, view);
+      if (v.right - v.left < r.width * 0.5 || v.bottom - v.top < r.height * 0.5) continue;
+      marks.push({ left: r.left, top: r.top, width: r.width, height: r.height, ch: m[0], el });
+    }
+  }
+
+  function collectLinesIn(opt) {
+    const marks = [], range2 = opt ? document.createRange() : null;
+    if (!document.body) return Object.assign([], { marks });
     const nodes = [];
     collectTextNodes(document.body, nodes);
     const cache = new Map();
@@ -137,6 +159,7 @@
       try { list = range.getClientRects(); } catch (_) { continue; }
       let rects = groups.get(info.box);
       if (!rects) groups.set(info.box, rects = []);
+      if (opt) scanMarks(node, el, list, c, opt.view, marks, range2);
       for (let i = 0; i < list.length; i++) {
         const r = list[i];
         if (r.width <= 0 || r.height <= 0) continue;
@@ -147,12 +170,12 @@
     for (const rects of groups.values()) {
       for (const l of clusterLines(rects)) lines.push(l);
     }
-    return numberRows(lines);
+    return Object.assign(numberRows(lines), { marks });
   }
 
-  function collectLines(isOwn) {
+  function collectLines(isOwn, opt) {
     own = isOwn || (() => false);
-    return collectLinesIn();
+    return collectLinesIn(opt);
   }
 
   // coverage: top は 1 行目の上半分から、bottom は 1 行目の下半分から交互。full は全行。

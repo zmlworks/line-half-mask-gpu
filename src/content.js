@@ -2,16 +2,17 @@
 // 窓は clip-path の一本の path。測るのは行の位置だけで、画面の端に近づいたとき、ページが変わったときにだけ測る。
 // 窓は文書の座標（position:absolute）に置くので、スクロールは合成の側で窓ごと動く。縞の板は position:fixed のまま（画面に固定）。
 // 全画面モードは、窓を外して板を画面全体に出し、板がクリックを受ける。ワンクリックで元に戻る。
+// 句点（。．と文の終わりの .）を目立たせる（試験）: 赤い字（0）・赤い縦線（1）を窓の上に重ねる、または窓に穴を開けて元の字を見せる（2）。
 // クリック入れ替えモード（ロック）は、上下モードのまま、画面全体を透明な板でふさぐ。ページには何も届かず、クリックで上下が入れ替わる。ホイールのスクロールは通す。終えるとマスクもオフ。
 (() => {
   if (globalThis.__lhmg) return;
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
   const Z = "2147483647", COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
-  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, lockEl = null;
+  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, lockEl = null, marksEl = null;
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
 
-  const own = (el) => el === lockEl || (!!host && (el === host || host.contains(el)));
+  const own = (el) => el === lockEl || (!!marksEl && (el === marksEl || marksEl.contains(el))) || (!!host && (el === host || host.contains(el)));
   const half = () => coverage === "top" || coverage === "bottom";
   const dpr = () => window.devicePixelRatio || 1;
   const snap = (v) => Math.round(v * dpr()) / dpr();
@@ -36,6 +37,8 @@
     anims.forEach((a) => a.cancel());
     anims = [];
     if (host) host.remove();
+    if (marksEl) marksEl.remove();
+    marksEl = null;
     host = wrap = stage = sim = span = null;
     removeEventListener("keydown", onKey, true);
     if (mo) { mo.disconnect(); mo = null; }
@@ -53,6 +56,11 @@
     wrap.appendChild(stage);
     host.appendChild(wrap);
     document.documentElement.appendChild(host);
+    if (cfg.punct && cfg.pmode < 2) {                 // 窓の clip-path に切られないよう、窓とは別の重ね
+      marksEl = document.createElement("div");
+      css(marksEl, "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block;z-index:" + Z);
+      document.documentElement.appendChild(marksEl);
+    }
     const w = innerWidth, h = innerHeight, eff = E.scale(cfg, 1 / dpr()), b = E.stageBox(eff, w, h);     // ズームを割り戻す
     stage.style.cssText = `position:absolute;left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;` +
       `transform-origin:${b.ox}px ${b.oy}px;will-change:transform`;
@@ -74,13 +82,60 @@
   // ---- 窓 ----
   function applyClip() {
     if (!host) return;
-    host.style.setProperty("clip-path", fs ? "none" : `path('${pathOf(span ? span.rects : [])}')`, "important");
+    host.style.setProperty("clip-path", fs ? "none" : `path('${pathOf(span ? span.rects : [], span ? span.holes : [])}')`, "important");
   }
 
-  function pathOf(rects) {
+  // 窓は時計回り、穴は反時計回り（nonzero の塗りで、窓の中の穴が抜ける）。穴は必ず窓の中だけにする。
+  function pathOf(rects, holes) {
     let d = "M0 0";
     for (const r of rects) d += `M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z`;
+    for (const r of holes) d += `M${r.x} ${r.y}v${r.h}h${r.w}v${-r.h}z`;
     return d;
+  }
+
+  // 句点の四角 m（窓と同じく画面の画素に丸める）と、窓 rects の重なり。
+  function holesOf(marks, rects) {
+    const out = [];
+    for (const m of marks) for (const r of rects) {
+      const x0 = Math.max(snap(m.x), r.x), y0 = Math.max(snap(m.y), r.y), x1 = Math.min(snap(m.x + m.w), r.x + r.w), y1 = Math.min(snap(m.y + m.h), r.y + r.h);
+      if (x1 > x0 && y1 > y0) out.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    }
+    return out;
+  }
+
+  // 字の墨の中心（四角の左端から）。「。」は字の枠の左下寄りにあるので、縦線を墨の位置に合わせるのに使う。
+  const ink = new Map();
+  let inkCtx = null;
+  function inkCenter(st, ch) {
+    const font = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`, key = font + ch;
+    let v = ink.get(key);
+    if (v === undefined) {
+      inkCtx = inkCtx || document.createElement("canvas").getContext("2d");
+      inkCtx.font = font;
+      const t = inkCtx.measureText(ch);
+      ink.set(key, v = (t.actualBoundingBoxRight - t.actualBoundingBoxLeft) / 2);
+    }
+    return v;
+  }
+
+  // 赤い字（同じ書体・大きさ・位置）か、赤い縦線（墨の位置、行の高さ）を、窓の上に重ねる。文書の座標なので、スクロールは合成の側でついてくる。
+  function drawMarks(marks) {
+    if (!marksEl) return;
+    const frag = document.createDocumentFragment(), styles = new Map(), w = 2 / dpr();
+    for (const m of marks) {
+      let st = styles.get(m.el);
+      if (!st) styles.set(m.el, st = getComputedStyle(m.el));
+      const d = document.createElement("div");
+      if (cfg.pmode === 0) {
+        css(d, `all:initial;position:absolute;left:${m.x}px;top:${m.y}px;display:block;white-space:pre;color:#ff0000;line-height:${m.h}px;` +
+          `font-family:${st.fontFamily};font-size:${st.fontSize};font-weight:${st.fontWeight};font-style:${st.fontStyle}`);
+        d.textContent = m.ch;
+      } else {
+        css(d, `all:initial;position:absolute;left:${snap(m.x + inkCenter(st, m.ch) - w / 2)}px;top:${m.y}px;width:${w}px;height:${m.h}px;display:block;background:#ff0000`);
+      }
+      frag.appendChild(d);
+    }
+    marksEl.replaceChildren(frag);
   }
 
   // 画面の上下 1 画面ぶんまでの行を測る（行番号は文書の最初から通し）。
@@ -89,10 +144,13 @@
     measuredAt = performance.now();
     measures++;
     const W = innerWidth, H = innerHeight, sx = scrollX, sy = scrollY;
-    const lines = L.collectLines(own);
-    const bands = L.bands(lines, { left: -W, top: -H, right: 2 * W, bottom: 2 * H }, coverage, ratio);
+    const view = { left: -W, top: -H, right: 2 * W, bottom: 2 * H };
+    const lines = L.collectLines(own, cfg.punct ? { view } : null);
+    const bands = L.bands(lines, view, coverage, ratio);
     const rects = bands.map((b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) }));
-    span = { rects, top: sy - H, bottom: sy + 2 * H, left: sx - W, right: sx + 2 * W };
+    const marks = lines.marks.map((m) => ({ x: m.left + sx, y: m.top + sy, w: m.width, h: m.height, ch: m.ch, el: m.el }));
+    span = { rects, holes: cfg.punct && cfg.pmode === 2 ? holesOf(marks, rects) : [], marks, top: sy - H, bottom: sy + 2 * H, left: sx - W, right: sx + 2 * W };
+    drawMarks(marks);
     applyClip();
   }
 
@@ -144,6 +202,7 @@
     if (on === fs) return fs;
     if (on) unlock();
     fs = on;
+    if (fs && marksEl) marksEl.replaceChildren();
     if (fs) {
       if (host) { bindWrap(); applyClip(); paint(); }
       else startPlate();
@@ -224,7 +283,7 @@
     else if (host && r !== ratio) measure();
   }
 
-  globalThis.__lhmg = { setCoverage, setFs, state, apply, measure, get host() { return host; }, get animations() { return anims; }, get rects() { return span ? span.rects : []; } };
+  globalThis.__lhmg = { setCoverage, setFs, state, apply, measure, get host() { return host; }, get animations() { return anims; }, get rects() { return span ? span.rects : []; }, get marks() { return span ? span.marks : []; }, get holes() { return span ? span.holes : []; } };
   api.runtime.onMessage.addListener(onMessage);
   api.storage.local.get("lhmg").then((r) => apply(r.lhmg));
   api.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch.lhmg) apply(ch.lhmg.newValue); });

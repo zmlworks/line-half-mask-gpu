@@ -97,6 +97,15 @@ last = await page.evaluate(() => __saved.at(-1));
 ok(last.solid === true && last.sc === "#112233" && !("alpha" in last), "単色モードと色が保存される（濃さは保存しない）", last);
 await page.uncheck("#solid");
 
+// 句点を目立たせる（試験）: 最初はオフで、選ぶ欄は使えない
+ok(!(await page.isChecked("#punct")) && await page.isDisabled("#pmode"), "句点を目立たせる: 最初はオフ（選ぶ欄は使えない）");
+await page.check("#punct");
+ok(await page.isEnabled("#pmode") && await page.locator("#pmode option").count() === 3, "オンにすると A・B・C を選べる");
+await page.selectOption("#pmode", "2");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.punct === true && last.pmode === 2, "選んだ方式が保存される", last);
+await page.selectOption("#pmode", "0"); await page.uncheck("#punct");
+
 // Gesturefy 用のコピーは別ページ
 ok(await page.locator("button[data-copy]").count() === 0 && !text.includes("アドオン ID") && !text.includes("Alt+Shift"), "ポップアップにコピーボタンもショートカットの説明も無い（ヘルプへ移した）");
 ok((await page.textContent("#help")).startsWith("ヘルプ"), "ヘルプへのリンクがある");

@@ -10,6 +10,7 @@ const ok = (c, msg) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
   ok(d.wa === 5 && d.wb === 5 && d.mode === 0 && d.rot === true && d.on === undefined, "defaults");
   const w = E.normalize({ wa: 9999, wb: -3, speed: "x", angle: 400, ca: "red", rotSpeed: 500, dir: 7, rndFlow: "yes" });
   ok(d.aa === true && d.solid === false && d.sc === "#000000", "aa と単色モードの既定（オフ、黒）");
+  ok(d.punct === false && d.pmode === 0 && E.normalize({ punct: true, pmode: 2 }).pmode === 2 && E.normalize({ pmode: 9 }).pmode === 2 && E.normalize({ pmode: -3 }).pmode === 0 && E.normalize({ punct: "yes" }).punct === false, "句点を目立たせる: 既定はオフ・方式 A、範囲外は丸める");
   ok(!("alpha" in d) && !("alpha" in E.normalize({ alpha: 5 })), "濃さの設定はない");
   ok(E.normalize({ solid: true, sc: "#12ab34" }).solid === true && E.normalize({ sc: "red" }).sc === "#000000", "単色モードの色は 16 進だけ、だめなら黒");
   ok(w.wa === 200 && w.wb === 1 && w.speed === 10 && w.ca === "#ffa000" && w.rotSpeed === 90 && w.rndFlow === false, "clamps " + JSON.stringify(w));
