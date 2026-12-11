@@ -1,0 +1,131 @@
+// 紫の玉（隙間を右から左へ流れ、字がきらめき、1 回ごとに上下を交替する）の確認（Playwright の Firefox）。使い方: node tests/orb.mjs
+import { firefox, openPage, send, setCfg } from "./lib.mjs";
+
+let n = 0, fails = 0;
+const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " : "FAIL"}  ${msg}${info === undefined ? "" : "  " + JSON.stringify(info).slice(0, 300)}`); };
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+const SPEED = 1500;
+const CFG = { mode: 1, ca: "#ff0000", cb: "#ff0000", wa: 5, wb: 5, speed: 0, rot: false, aa: false, ratio: 50, solid: true, orbSpeed: SPEED };
+const para = "日本語の長い段落です。行の上半分と下半分を交互に覆います。This English sentence is mixed in so that the line wraps。";
+const html = `<!doctype html><meta charset=utf-8><style>body{margin:0;padding:20px 40px;font:20px/32px "Noto Sans CJK JP",sans-serif}p{margin:0;width:640px}</style>${Array.from({ length: 40 }, (_, i) => `<p>${i}. ${para}${para}</p>`).join("")}`;
+const st = (page) => send(page, { type: "get" });
+// 玉と字のきらめきを、アニメーションを止めて見る（t は玉のアニメーションの時刻 ms）。
+const probe = (page, t) => page.evaluate((ms) => {
+  const o = __lhmg.orbEl;
+  if (!o) return null;
+  const kids = [...o.children], orb = kids[0], a = orb.getAnimations()[0];
+  a.pause(); a.currentTime = ms;
+  const r = orb.getBoundingClientRect();
+  return { cx: r.left + r.width / 2 + scrollX, cy: r.top + r.height / 2 + scrollY, d: r.width, dur: a.effect.getTiming().duration, kids: kids.length - 1, z: o.style.zIndex,
+    sparks: kids.slice(1).map((s) => { const q = s.getBoundingClientRect(); return { x: q.left + q.width / 2 + scrollX, y: q.top + q.height / 2 + scrollY, w: q.width, anim: s.getAnimations().length }; }) };
+}, t);
+// 見える隙間: 隠す窓（rects）の隣り合うもののあいだ。
+const gaps = (page) => page.evaluate(() => {
+  const r = [...__lhmg.rects].sort((p, q) => p.y - q.y), g = [];
+  for (let i = 0; i + 1 < r.length; i++) if (r[i + 1].y - (r[i].y + r[i].h) > 2) g.push({ top: r[i].y + r[i].h, bottom: r[i + 1].y, cy: (r[i].y + r[i].h + r[i + 1].y) / 2 });
+  return g;
+});
+
+const browser = await firefox.launch();
+{
+  const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330 });
+  await setCfg(page, CFG);
+  let s = await st(page);
+  ok(s.orb === false && s.coverage === "off", "最初は玉は走っていない", s);
+  s = await send(page, { type: "orb", on: true });
+  ok(s.orb === true && (s.coverage === "top" || s.coverage === "bottom"), "オフから始めると上下モードになり、玉が走る", s);
+  const start = s.coverage;
+  const p = await probe(page, 0);
+  const g = (await gaps(page)).filter((x) => x.cy > 0)[0];
+  ok(p && p.z === "2147483647", "玉の台は最前面", p && p.z);
+  ok(g && near(p.cy, g.cy, 2), "玉は一番上の見える隙間の中心を通る", { orb: p && p.cy, gap: g });
+  ok(p.d >= g.bottom - g.top && p.d <= 2.5 * 32, "玉は隙間を覆い、マスクに少し重なる大きさ", { d: p.d, gap: g.bottom - g.top });
+  const p1 = await probe(page, 100), p2 = await probe(page, 250), pe = await probe(page, p.dur);
+  ok(near((p1.cx - p2.cx) / 0.15, SPEED, SPEED * 0.1) && near(p1.cy, p.cy, 0.5), "右から左へ、設定の速さ（px/秒）で水平に動く", { v: (p1.cx - p2.cx) / 0.15 });
+  ok(pe.cx < p.cx && near((p.cx - pe.cx) / (p.dur / 1000), SPEED, SPEED * 0.05), "1 回の長さは、右端から左端までの距離 ÷ 速さ", { dur: p.dur, from: p.cx, to: pe.cx });
+  const gw = await page.evaluate(() => [...document.querySelectorAll("p")][0].getBoundingClientRect());
+  ok(near(p.cx, gw.right + 0, 40 + 20), "始点は文の右端", { x: p.cx, right: gw.right });
+  ok(p.kids > 20 && p.kids <= 240 && p.sparks.every((q) => q.anim === 1), "きらめきの星がたくさん出る（上限 240）。どれも合成側のアニメーション 1 つ", p.kids);
+  const rects = await page.evaluate(() => __lhmg.rects);
+  const hidden = (x, y) => rects.some((r) => x >= r.x && x <= r.x + r.w && y > r.y + 1 && y < r.y + r.h - 1);
+  ok(p.sparks.every((q) => !hidden(q.x, q.y)), "きらめきは、見えている半分の上にだけ出る");
+  const inGap = p.sparks.filter((q) => q.y >= g.top - 32 && q.y <= g.bottom + 32).length;
+  ok(inGap === p.sparks.length, "きらめきは玉の通る隙間をはさむ 2 行の字の上", { inGap, all: p.sparks.length });
+  const hostKids = await page.evaluate(() => [...document.documentElement.children].filter((e) => e !== __lhmg.orbEl && __lhmg.orbEl.contains(e)).length);
+  ok(hostKids === 0, "玉の台は文書の直下に 1 つだけ");
+
+  // 1 回流れたら交替して、次の隙間は 1 行下
+  await page.waitForTimeout(p.dur + 800 + 400);
+  s = await st(page);
+  ok(s.coverage !== start && s.orb, "1 回流れたら上下が入れ替わる（交替）", s);
+  const q = await probe(page, 0);
+  ok(q && near(q.cy - p.cy, 32, 2), "次の玉は 1 行（32px）下の隙間を通る", { before: p.cy, after: q && q.cy });
+  const g2 = (await gaps(page)).filter((x) => near(x.cy, q.cy, 2));
+  ok(g2.length === 1, "次の玉も、そのときの見える隙間の中心", { orb: q.cy, gaps: g2 });
+
+  // 流れている途中で手で上下を入れ替えても、次の玉は見える隙間を通る
+  await send(page, { type: "swap" });
+  await page.waitForTimeout(q.dur + 800 + 400);
+  const q2 = await probe(page, 0), g3 = (await gaps(page)).filter((x) => near(x.cy, q2.cy, 2));
+  ok(q2 && q2.cy > q.cy && g3.length === 1, "途中で手で上下を入れ替えても、次の玉は見える隙間の中心を通る", { before: q.cy, after: q2 && q2.cy, gaps: g3 });
+
+  // 途中でやめる → 台が消え、上下は始める前の向きに戻る
+  s = await send(page, { type: "orb", on: false });
+  ok(!s.orb && s.coverage === start && !(await page.evaluate(() => !!__lhmg.orbEl)), "途中でやめると玉が消え、上下は始める前の向きに戻る", s);
+  ok(await page.evaluate(() => !!__lhmg.host), "マスクは付けたまま");
+
+  // もう一度始める → 最初から
+  await send(page, { type: "orb", on: true });
+  await page.waitForTimeout(p.dur + 800 + 400);
+  const mid = await probe(page, 0);
+  s = await send(page, { type: "orb", on: true });
+  const again = await probe(page, 0);
+  ok(s.orb && s.coverage === start && near(again.cy, p.cy, 2) && mid.cy > again.cy, "動いている途中でもう一度送ると、向きを戻して最初から", { mid: mid.cy, again: again.cy });
+  await send(page, { type: "orb", on: false });
+
+  // 画面の下まで流れたら終わり、上下は元の向き。マスクは残る
+  s = await send(page, { type: "set", coverage: "top" });
+  s = await send(page, { type: "orb", on: true });
+  ok(s.orb && s.coverage === "top", "上下モード（上半分）から始める", s);
+  const t0 = Date.now();
+  let seen = 0, lastCy = -1, mono = true;
+  while (Date.now() - t0 < 60000) {
+    s = await st(page);
+    if (!s.orb) break;
+    const pr = await probe(page, 0);
+    if (pr && pr.cy !== lastCy) { if (pr.cy < lastCy) mono = false; lastCy = pr.cy; seen++; }
+    await page.waitForTimeout(150);
+  }
+  ok(!s.orb && s.coverage === "top" && await page.evaluate(() => !!__lhmg.host && !__lhmg.orbEl), "画面の下まで来たら終わり。上下は始める前の向き、マスクは残る", s);
+  ok(seen >= 7 && mono && lastCy <= 330 + 5, "上から下へ 1 行ずつ、画面の中の隙間だけを通る", { seen, lastCy });
+
+  // 他の操作で止まる
+  await send(page, { type: "orb", on: true });
+  s = await send(page, { type: "fullscreen", on: true });
+  ok(!s.orb && s.fs && !(await page.evaluate(() => !!__lhmg.orbEl)), "全画面モードにすると玉は止まる", s);
+  await send(page, { type: "fullscreen", on: false });
+  await send(page, { type: "orb", on: true });
+  s = await send(page, { type: "full" });
+  ok(!s.orb && s.coverage === "full" && !(await page.evaluate(() => !!__lhmg.orbEl)), "全行モードにすると玉は止まる", s);
+  await send(page, { type: "set", coverage: "off" });
+  s = await send(page, { type: "orb", on: true });
+  s = await send(page, { type: "half" });
+  ok(!s.orb && s.coverage === "off" && !(await page.evaluate(() => !!__lhmg.orbEl)), "マスクをオフにすると玉は止まる", s);
+  // 全画面から始めると全画面は終わる
+  await send(page, { type: "fullscreen", on: true });
+  s = await send(page, { type: "orb", on: true });
+  ok(s.orb && !s.fs && (s.coverage === "top" || s.coverage === "bottom"), "全画面モード中に始めると、全画面を終えて上下モードで走る", s);
+  await send(page, { type: "orb", on: false });
+  await ctx.close();
+}
+{ // 4K 相当（dpr 1.5、設定は実ピクセル）: 速さは画面上の見かけで 設定 ÷ dpr
+  const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330, dpr: 1.5 });
+  await setCfg(page, CFG);
+  await send(page, { type: "orb", on: true });
+  const p1 = await probe(page, 100), p2 = await probe(page, 250);
+  ok(near((p1.cx - p2.cx) / 0.15, SPEED / 1.5, SPEED / 1.5 * 0.1), "拡大率（dpr）が 1.5 なら、画面の見かけの速さは 設定 ÷ 1.5（設定は実ピクセル毎秒）", { v: (p1.cx - p2.cx) / 0.15 });
+  await ctx.close();
+}
+await browser.close();
+console.log(`\n${n - fails}/${n} ok`);
+process.exit(fails ? 1 : 0);

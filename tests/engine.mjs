@@ -11,6 +11,7 @@ const ok = (c, msg) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
   const w = E.normalize({ wa: 9999, wb: -3, speed: "x", angle: 400, ca: "red", rotSpeed: 500, dir: 7, rndFlow: "yes" });
   ok(d.aa === true && d.solid === false && d.sc === "#000000", "aa と単色モードの既定（オフ、黒）");
   ok(d.pa === false && d.pb === false && d.pc === false && d.eng === false && d.engRatio === 70, "句点を目立たせる A・B・C と、英文の境目は、既定ではオフ（英文の境目は 70%）");
+  ok(d.orbSpeed === 500 && E.normalize({ orbSpeed: 99999 }).orbSpeed === 5000 && E.normalize({ orbSpeed: 1 }).orbSpeed === 20 && E.normalize({ orbSpeed: "x" }).orbSpeed === 500, "紫の玉の速さは、既定 500 px/秒で、20〜5000 に丸める");
   ok(E.normalize({ engRatio: 99 }).engRatio === 85 && E.normalize({ engRatio: 10 }).engRatio === 50 && E.normalize({ engRatio: "x" }).engRatio === 70 && E.normalize({ pa: "yes" }).pa === false, "英文の境目は 50〜85 に丸める");
   ok(!("alpha" in d) && !("alpha" in E.normalize({ alpha: 5 })), "濃さの設定はない");
   ok(E.normalize({ solid: true, sc: "#12ab34" }).solid === true && E.normalize({ sc: "red" }).sc === "#000000", "単色モードの色は 16 進だけ、だめなら黒");

@@ -6,7 +6,7 @@ let n = 0, fails = 0;
 const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " : "FAIL"}  ${msg}${info === undefined ? "" : "  " + JSON.stringify(info)}`); };
 const stub = `
   (() => {
-    window.close = () => { window.__closed = true; }; window.__saved = []; window.__cmds = []; window.__opened = 0; let lock = false; let cov = "bottom", fs = false;
+    window.close = () => { window.__closed = true; }; window.__saved = []; window.__cmds = []; window.__opened = 0; let lock = false, orb = false; let cov = "bottom", fs = false;
     window.browser = {
       storage: { local: { get: async () => ({}), set: async (o) => { __saved.push(o.lhmg); } } },
       runtime: { sendMessage: async (m) => {
@@ -14,7 +14,8 @@ const stub = `
         if (c.type === "set") { cov = c.coverage; if (cov !== "top" && cov !== "bottom") lock = false; }
         if (c.type === "fullscreen") fs = !fs;
         if (c.type === "lock") lock = !lock;
-        return { coverage: cov, fs, lock, ratio: 50, measures: 1 };
+        if (c.type === "orb") orb = c.on;
+        return { coverage: cov, fs, lock, orb, ratio: 50, measures: 1 };
       }, openOptionsPage: async () => { __opened++; } } };
   })();`;
 const browser = await firefox.launch();
@@ -114,6 +115,17 @@ await page.fill("#engRatio", "95"); await page.dispatchEvent("#engRatio", "chang
 last = await page.evaluate(() => __saved.at(-1));
 ok(await page.isEnabled("#engRatio") && last.eng === true && last.engRatio === 85, "英文の境目をオンにして、割合は 85 までに丸める", last);
 await page.fill("#engRatio", "70"); await page.dispatchEvent("#engRatio", "change"); await page.uncheck("#eng");
+
+// 紫の玉
+ok(!(await page.isChecked("#orb")) && (await page.inputValue("#orbSpeed")) === "500", "紫の玉のチェックは最初オフで、速さの既定は 500 px/秒");
+await page.check("#orb");
+ok((await page.evaluate(() => __cmds.at(-1))).type === "orb" && (await page.evaluate(() => __cmds.at(-1))).on === true && !(await page.evaluate(() => __closed)), "チェックすると玉の開始の命令が送られる（ポップアップは閉じない）");
+await page.uncheck("#orb");
+ok((await page.evaluate(() => __cmds.at(-1))).on === false && !(await page.isChecked("#orb")), "外すと終了の命令が送られる");
+await page.fill("#orbSpeed", "9999"); await page.dispatchEvent("#orbSpeed", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbSpeed === 5000, "速さが保存される（20〜5000 に丸める）", last.orbSpeed);
+await page.fill("#orbSpeed", "500"); await page.dispatchEvent("#orbSpeed", "change");
 
 // Gesturefy 用のコピーは別ページ
 ok(await page.locator("button[data-copy]").count() === 0 && !text.includes("アドオン ID") && !text.includes("Alt+Shift"), "ポップアップにコピーボタンもショートカットの説明も無い（ヘルプへ移した）");

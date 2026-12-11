@@ -9,10 +9,11 @@
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
   const Z = "2147483647", COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
   let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, lockEl = null, marksEl = null;
+  let orbOn = false, orbEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
 
-  const own = (el) => el === lockEl || (!!marksEl && (el === marksEl || marksEl.contains(el))) || (!!host && (el === host || host.contains(el)));
+  const own = (el) => el === lockEl || el === orbEl || (!!orbEl && orbEl.contains(el)) || (!!marksEl && (el === marksEl || marksEl.contains(el))) || (!!host && (el === host || host.contains(el)));
   const half = () => coverage === "top" || coverage === "bottom";
   const dpr = () => window.devicePixelRatio || 1;
   const snap = (v) => Math.round(v * dpr()) / dpr();
@@ -154,12 +155,13 @@
     const rects = bands.map((b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) }));
     const marks = lines.marks.map((m) => ({ x: m.left + sx, y: m.top + sy, w: m.width, h: m.height, ch: m.ch, el: m.el }));
     const holes = cfg.pc ? holesOf(marks, rects) : [];
+    const rows = orbOn ? lines.map((l) => ({ row: l.row, left: l.left + sx, top: l.top + sy, right: l.right + sx, bottom: l.bottom + sy })) : null;
     if (eng) {                                   // 英文の単語: 境目を動かす。足す帯は窓と同じ向き、外す帯は穴と同じ逆向き
       const eb = L.englishBands(lines, lines.words, coverage, ratio, cfg.engRatio), doc = (b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) });
       for (const b of eb.add) rects.push(doc(b));
       holes.push(...holesOf(eb.cut.map(doc), rects));
     }
-    span = { rects, holes, marks, top: sy - H, bottom: sy + 2 * H, left: sx - W, right: sx + 2 * W };
+    span = { rects, holes, marks, lines: rows, top: sy - H, bottom: sy + 2 * H, left: sx - W, right: sx + 2 * W };
     drawMarks(marks);
     applyClip();
   }
@@ -210,7 +212,7 @@
   function setFs(on) {
     on = !!on && window === window.top;
     if (on === fs) return fs;
-    if (on) unlock();
+    if (on) { unlock(); stopOrb(true); }
     fs = on;
     if (fs && marksEl) marksEl.replaceChildren();
     if (fs) {
@@ -259,11 +261,92 @@
     removeEventListener("keydown", lockKey, true);
   }
 
+  // ---- 紫の玉 ----
+  // 上下モードで、見えている隙間（上を隠す行の下半分と、下を隠す行の上半分のあいだ）を、紫のもやの玉が右端から左端へ流れ、通った字がきらめく。
+  // 1 回流れ終わるたびに上下を入れ替える（隙間が 1 行下に移る）。画面の下まで来たら終わり、上下は始める前の向きに戻す。
+  const ORB_TAIL = 800, SPARKS = 240, STAR = "polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)";
+  const hidesTop = (r) => (r % 2 === 0) !== (coverage === "bottom");
+
+  function stopOrb(restore) {
+    clearTimeout(orbTimer);
+    if (orbEl) { orbEl.remove(); orbEl = null; }
+    if (!orbOn) return;
+    orbOn = false;
+    if (restore && half() && coverage !== orbPhase) setCoverage(orbPhase);
+  }
+
+  // 始める（すでに走っていれば、元の向きに戻して最初から）。上下モードでなければ上下モードにし、全画面は終える。一番上のページだけ。
+  function setOrb(on) {
+    stopOrb(true);
+    if (!on || window !== window.top) return;
+    if (fs) setFs(false);
+    if (!half()) setCoverage(lastHalf);
+    orbOn = true; orbPhase = coverage; orbRow = -Infinity;
+    orbEl = document.createElement("div");
+    orbEl.style.cssText = "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block;z-index:" + Z;
+    document.documentElement.appendChild(orbEl);
+    measure();                                                  // 行の位置つきで測り直す
+    nextPass(true);
+  }
+
+  const boxOf = (ls) => ls && { top: Math.min(...ls.map((l) => l.top)), bottom: Math.max(...ls.map((l) => l.bottom)), left: Math.min(...ls.map((l) => l.left)), right: Math.max(...ls.map((l) => l.right)) };
+
+  // 次の隙間を探して 1 回流す。first: 最初は、いま見えている隙間（上を隠す行 → 下を隠す行）から。以降は、必要なら入れ替えてから。
+  function nextPass(first) {
+    if (!orbOn || !span || !span.lines) return stopOrb(true);
+    const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100, rows = new Map();
+    for (const l of span.lines) { if (!rows.has(l.row)) rows.set(l.row, []); rows.get(l.row).push(l); }
+    for (const r of [...rows.keys()].sort((p, q) => p - q)) {
+      if (r < orbRow || (first && !hidesTop(r))) continue;
+      const a = boxOf(rows.get(r)), b = boxOf(rows.get(r + 1));
+      if (!b || b.top <= a.top + (a.bottom - a.top) / 2) continue;              // 次の行が真下にない（段の終わりなど）
+      const yA = a.top + (a.bottom - a.top) * frac, yB = b.top + (b.bottom - b.top) * (1 - frac), cy = (yA + yB) / 2;
+      if (cy < sy || cy > sy + H) continue;
+      if (!hidesTop(r)) setCoverage(coverage === "top" ? "bottom" : "top");
+      return runPass(r, a, b, { yA, yB, cy, left: Math.max(Math.min(a.left, b.left), sx), right: Math.min(Math.max(a.right, b.right), sx + W) });
+    }
+    stopOrb(true);
+  }
+
+  function runPass(r, a, b, g) {
+    const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100;
+    const speed = Math.max(1, cfg.orbSpeed / dpr()), h0 = a.bottom - a.top, h1 = b.bottom - b.top;
+    const D = Math.min((g.yB - g.yA) * 1.35 + 4, 2.5 * Math.max(h0, h1)), T = Math.max(0.3, (g.right - g.left) / speed);
+    const frag = document.createDocumentFragment(), orb = document.createElement("div");
+    orb.style.cssText = `all:initial;position:absolute;left:0;top:${g.cy - D / 2}px;width:${D}px;height:${D}px;display:block;border-radius:50%;will-change:transform;` +
+      "background:radial-gradient(closest-side,rgba(176,80,255,.8),rgba(150,60,230,.5) 45%,rgba(130,50,210,0))";
+    orb.animate([{ transform: `translateX(${g.right - D / 2}px)`, opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { transform: `translateX(${g.left - D / 2}px)`, opacity: 0 }],
+      { duration: T * 1000, easing: "linear", fill: "both" });
+    frag.appendChild(orb);
+    // きらめく字: この 2 行の、見えている半分にある字。玉の縁が届くときに始まる（玉は一定の速さなので、始まる時刻は字の位置で決まる）。
+    const chars = L.collectLines(own, { view: { left: -W, top: -H, right: 2 * W, bottom: 2 * H }, band: { top: a.top - sy, bottom: b.bottom - sy } }).chars;
+    const stride = Math.max(1, Math.ceil(chars.length / SPARKS)), z = Math.max(10, Math.min(26, Math.min(h0, h1) * 0.8));
+    chars.forEach((c, i) => {
+      if (i % stride) return;
+      const x = c.left + c.width / 2 + sx, yc = c.top + c.height / 2 + sy;
+      const y = yc >= a.top && yc <= a.bottom ? a.top + h0 * (1 + frac) / 2 : yc >= b.top && yc <= b.bottom ? b.top + h1 * (1 - frac) / 2 : null;
+      if (y === null || x < g.left || x > g.right) return;
+      const s = document.createElement("div");
+      s.style.cssText = `all:initial;position:absolute;left:${x - z / 2}px;top:${y - z / 2}px;width:${z}px;height:${z}px;display:block;opacity:0;clip-path:${STAR};` +
+        "background:radial-gradient(circle,#fff 0,#ecd0ff 22%,#a855ff 60%,#7a2cff 100%)";
+      s.animate([{ opacity: 0, transform: "scale(.2) rotate(0deg)" }, { offset: 0.25, opacity: 1, transform: "scale(1.2) rotate(45deg)" }, { offset: 0.5, opacity: 0.5, transform: "scale(.7) rotate(90deg)" },
+        { offset: 0.75, opacity: 1, transform: "scale(1) rotate(135deg)" }, { opacity: 0, transform: "scale(.2) rotate(180deg)" }],
+        { duration: ORB_TAIL, delay: Math.max(0, (g.right - x - D * 0.3) / speed) * 1000, fill: "both" });
+      frag.appendChild(s);
+    });
+    orbEl.replaceChildren(frag);
+    orbTimer = setTimeout(() => {
+      orbRow = r + 1;
+      setCoverage(coverage === "top" ? "bottom" : "top");      // 交替: 次の隙間は 1 行下
+      nextPass(false);
+    }, T * 1000 + ORB_TAIL);
+  }
+
   // ---- 操作 ----
   function setCoverage(v) {
     coverage = COVER.includes(v) ? v : "off";
     if (half()) lastHalf = coverage;
-    else unlock();
+    else { unlock(); stopOrb(false); }
     if (coverage !== "off") last = coverage;
     if (coverage === "off") { if (!fs) stopPlate(); }
     else if (!host) startPlate();
@@ -271,7 +354,7 @@
     return state();
   }
 
-  const state = () => ({ coverage, fs, lock: locked, ratio, measures });
+  const state = () => ({ coverage, fs, lock: locked, orb: orbOn, ratio, measures });
 
   function onMessage(m) {
     if (!m) return;
@@ -281,6 +364,7 @@
     else if (m.type === "half") setCoverage(coverage === "top" || coverage === "bottom" ? "off" : lastHalf);
     else if (m.type === "full") setCoverage(coverage === "full" ? "off" : "full");
     else if (m.type === "fullscreen") setFs(m.on == null ? !fs : m.on);
+    else if (m.type === "orb") setOrb(m.on);
     else if (m.type === "lock") setLock(m.on == null ? !locked : m.on);
     return Promise.resolve(state());
   }
@@ -293,7 +377,7 @@
     else if (host && r !== ratio) measure();
   }
 
-  globalThis.__lhmg = { setCoverage, setFs, state, apply, measure, get host() { return host; }, get animations() { return anims; }, get rects() { return span ? span.rects : []; }, get marks() { return span ? span.marks : []; }, get holes() { return span ? span.holes : []; } };
+  globalThis.__lhmg = { setCoverage, setFs, state, apply, measure, get host() { return host; }, get orbEl() { return orbEl; }, get animations() { return anims; }, get rects() { return span ? span.rects : []; }, get marks() { return span ? span.marks : []; }, get holes() { return span ? span.holes : []; } };
   api.runtime.onMessage.addListener(onMessage);
   api.storage.local.get("lhmg").then((r) => apply(r.lhmg));
   api.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch.lhmg) apply(ch.lhmg.newValue); });
