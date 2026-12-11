@@ -7,7 +7,7 @@
 (() => {
   if (globalThis.__lhmg) return;
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
-  const Z = "2147483647", COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
+  const Z = 2147483647, COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
   let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, lockEl = null, marksEl = null;
   let orbOn = false, orbEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
@@ -290,14 +290,21 @@
 
   const boxOf = (ls) => ls && { top: Math.min(...ls.map((l) => l.top)), bottom: Math.max(...ls.map((l) => l.bottom)), left: Math.min(...ls.map((l) => l.left)), right: Math.max(...ls.map((l) => l.right)) };
 
-  // 次の隙間を探して 1 回流す。first: 最初は、いま見えている隙間（上を隠す行 → 下を隠す行）から。以降は、必要なら入れ替えてから。
+  // 次の隙間を探して 1 回流す。first: 最初は、画面の一番上の行の上半分（その行のすぐ上の隙間）から。以降は、1 行ずつ下の隙間へ（必要なら入れ替えてから）。
   function nextPass(first) {
     if (!orbOn || !span || !span.lines) return stopOrb(true);
     const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100, rows = new Map();
     for (const l of span.lines) { if (!rows.has(l.row)) rows.set(l.row, []); rows.get(l.row).push(l); }
     for (const r of [...rows.keys()].sort((p, q) => p - q)) {
-      if (r < orbRow || (first && !hidesTop(r))) continue;
-      const a = boxOf(rows.get(r)), b = boxOf(rows.get(r + 1));
+      if (r < orbRow) continue;
+      const a = boxOf(rows.get(r));
+      if (first) {
+        if (a.bottom <= sy || a.top >= sy + H) continue;                         // 画面の一番上の行を探す
+        if (hidesTop(r)) setCoverage(coverage === "top" ? "bottom" : "top");     // その行の上半分が見えるように
+        const yB = a.top + (a.bottom - a.top) * (1 - frac);
+        return runPass(r - 1, a, a, { yA: a.top, yB, cy: (a.top + yB) / 2, left: Math.max(a.left, sx), right: Math.min(a.right, sx + W) });
+      }
+      const b = boxOf(rows.get(r + 1));
       if (!b || b.top <= a.top + (a.bottom - a.top) / 2) continue;              // 次の行が真下にない（段の終わりなど）
       const yA = a.top + (a.bottom - a.top) * frac, yB = b.top + (b.bottom - b.top) * (1 - frac), cy = (yA + yB) / 2;
       if (cy < sy || cy > sy + H) continue;
@@ -311,16 +318,17 @@
     const speed = Math.max(1, cfg.orbSpeed / dpr()), h0 = a.bottom - a.top, h1 = b.bottom - b.top;
     const D = Math.min((g.yB - g.yA) * 1.35 + 4, 2.5 * Math.max(h0, h1)), T = Math.max(0.3, (g.right - g.left) / speed);
     const orb = document.createElement("div");
-    orb.style.cssText = `all:initial;position:absolute;left:0;top:${g.cy - D / 2}px;width:${D}px;height:${D}px;display:block;border-radius:50%;z-index:${Z};will-change:transform;` +
+    orb.style.cssText = `all:initial;position:absolute;left:0;top:${g.cy - D / 2}px;width:${D}px;height:${D}px;display:block;border-radius:50%;z-index:${Z - 1};will-change:transform;` +
       "background:rgba(120,45,200,.5)";
     // 色反転（きらめき）: ページの文字の写しを白にして差の合成（mix-blend-mode: difference）で重ね、玉の円で切り抜く。字幕反転アドオンと同じ差の合成。
-    // 祖先に z-index や clip-path があると差の合成がページに届かないので、玉と写しはそれぞれ最前面の重ね順にし、台（orbEl）には z-index を付けない。
+    // 祖先に z-index や clip-path があると差の合成がページに届かないので、玉と写しはそれぞれ重ね順を持ち、台（orbEl）には z-index を付けない。
+    // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉の紫も反転した字も出ない（要素自身の z-index は差の合成を妨げない）。
     const ink = document.createElement("div"), bs = getComputedStyle(document.body), br = document.body.getBoundingClientRect();
     ink.append(...[...document.body.cloneNode(true).childNodes].filter((n) => !(n.nodeType === 1 && own(n))));
     ink.style.cssText = `all:initial;position:absolute;left:${br.left + scrollX}px;top:${br.top + scrollY}px;width:${br.width}px;box-sizing:border-box;display:block;` +
       `padding:${bs.paddingTop} ${bs.paddingRight} ${bs.paddingBottom} ${bs.paddingLeft};border-style:solid;border-color:transparent;border-width:${bs.borderTopWidth} ${bs.borderRightWidth} ${bs.borderBottomWidth} ${bs.borderLeftWidth};` +
       `font:${bs.fontStyle} ${bs.fontWeight} ${bs.fontSize}/${bs.lineHeight} ${bs.fontFamily};letter-spacing:${bs.letterSpacing};word-spacing:${bs.wordSpacing};text-align:${bs.textAlign};direction:${bs.direction};` +
-      `pointer-events:none;z-index:${Z};mix-blend-mode:difference;color:#fff`;
+      `pointer-events:none;z-index:${Z - 1};mix-blend-mode:difference;color:#fff`;
     for (const e of ink.querySelectorAll("*")) {
       e.style.setProperty("color", "#fff", "important"); e.style.setProperty("-webkit-text-fill-color", "#fff", "important");
       e.style.setProperty("background", "transparent", "important"); e.style.setProperty("text-shadow", "none", "important");

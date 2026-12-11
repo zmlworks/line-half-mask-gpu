@@ -40,16 +40,18 @@ const browser = await firefox.launch();
   const start = s.coverage;
   const p = await probe(page, 0);
   const g = (await gaps(page)).filter((x) => x.cy > 0)[0];
-  ok(p && p.z === "2147483647", "玉は最前面", p && p.z);
+  ok(p && p.z === "2147483646", "玉はマスクの窓（2147483647）の 1 つ下", p && p.z);
   ok(p.bg === "rgba(120, 45, 200, 0.5)" && p.img === "none" && p.radius === "50%", "玉は、均質な半透明の紫の円（ぼかし・もやなし）", { bg: p.bg, img: p.img });
-  ok(g && near(p.cy, g.cy, 2), "玉は一番上の見える隙間の中心を通る", { orb: p && p.cy, gap: g });
-  ok(p.d >= g.bottom - g.top && p.d <= 2.5 * 32, "玉は隙間を覆い、マスクに少し重なる大きさ", { d: p.d, gap: g.bottom - g.top });
+  const top0 = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const q = r.getClientRects()[0]; return { top: q.top, h: q.height }; });
+  ok(near(p.cy, top0.top + top0.h * 0.25, 2), "最初の玉は、画面の一番上の行の上半分の中心を通る", { orb: p.cy, line: top0 });
+  ok(!near(p.cy, g.cy, 2) && p.cy < g.cy, "最初の玉は、行と行のあいだの最初の見える隙間より上", { orb: p.cy, gap: g.cy });
+  ok(p.d >= top0.h * 0.5 && p.d <= 2.5 * 32, "玉は上半分を覆い、マスクに少し重なる大きさ", { d: p.d });
   const p1 = await probe(page, 100), p2 = await probe(page, 250), pe = await probe(page, p.dur);
   ok(near((p1.cx - p2.cx) / 0.15, SPEED, SPEED * 0.1) && near(p1.cy, p.cy, 0.5), "右から左へ、設定の速さ（px/秒）で水平に動く", { v: (p1.cx - p2.cx) / 0.15 });
   ok(pe.cx < p.cx && near((p.cx - pe.cx) / (p.dur / 1000), SPEED, SPEED * 0.05), "1 回の長さは、右端から左端までの距離 ÷ 速さ", { dur: p.dur, from: p.cx, to: pe.cx });
   const gw = await page.evaluate(() => [...document.querySelectorAll("p")][0].getBoundingClientRect());
   ok(near(p.cx, gw.right + 0, 40 + 20), "始点は文の右端", { x: p.cx, right: gw.right });
-  ok(p.kids === 2 && p.ink && p.ink.blend === "difference" && p.ink.z === "2147483647" && p.ink.anim, "色反転の写しが 1 つ、差の合成（difference）で最前面にあり、合成側のアニメーションで動く", p.ink);
+  ok(p.kids === 2 && p.ink && p.ink.blend === "difference" && p.ink.z === "2147483646" && p.ink.anim, "色反転の写しが 1 つ、差の合成（difference）でマスクの窓の 1 つ下にあり、合成側のアニメーションで動く", p.ink);
   ok(p.ink && p.ink.text === p.ink.body && p.ink.text > 100, "写しはページの文字をすべて含む", p.ink && [p.ink.text, p.ink.body]);
   const m = p.ink && /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/.exec(p.ink.clip);
   ok(m && near(+m[1], p.d / 2, 0.6) && near(+m[2], p.cx, 1) && near(+m[3], p.cy, 1), "反転は玉の円の中だけ（写しの切り抜きが玉と重なる）", { clip: p.ink && p.ink.clip, orb: [p.cx, p.cy, p.d] });
@@ -63,7 +65,7 @@ const browser = await firefox.launch();
   s = await st(page);
   ok(s.coverage !== start && s.orb, "1 回流れたら上下が入れ替わる（交替）", s);
   const q = await probe(page, 0);
-  ok(q && near(q.cy - p.cy, 32, 2), "次の玉は 1 行（32px）下の隙間を通る", { before: p.cy, after: q && q.cy });
+  ok(q && q.cy > p.cy + 8, "次の玉は下の隙間を通る", { before: p.cy, after: q && q.cy });
   const g2 = (await gaps(page)).filter((x) => near(x.cy, q.cy, 2));
   ok(g2.length === 1, "次の玉も、そのときの見える隙間の中心", { orb: q.cy, gaps: g2 });
 
@@ -87,10 +89,29 @@ const browser = await firefox.launch();
   ok(s.orb && s.coverage === start && near(again.cy, p.cy, 2) && mid.cy > again.cy, "動いている途中でもう一度送ると、向きを戻して最初から", { mid: mid.cy, again: again.cy });
   await send(page, { type: "orb", on: false });
 
+  // スクロールして、前の行が画面の外にあるときも、画面の一番上の行の上半分から
+  await page.evaluate(() => window.scrollTo(0, 32 * 6 + 10));
+  await page.waitForTimeout(300);
+  for (const cov of ["top", "bottom"]) {
+    await send(page, { type: "set", coverage: cov });
+    s = await send(page, { type: "orb", on: true });
+    const pr = await probe(page, 0);
+    const topLine = await page.evaluate(() => {
+      const out = [];
+      for (const el of document.querySelectorAll("p")) { const r = document.createRange(); r.selectNodeContents(el); for (const q of r.getClientRects()) if (q.bottom > 0 && q.top < innerHeight) out.push({ top: q.top + scrollY, h: q.height }); }
+      return out.sort((x, y) => x.top - y.top)[0];
+    });
+    const covered = (await page.evaluate(() => __lhmg.rects)).some((r) => pr.cx >= r.x && pr.cx <= r.x + r.w && pr.cy > r.y + 1 && pr.cy < r.y + r.h - 1);
+    ok(pr && near(pr.cy, topLine.top + topLine.h * 0.25, 2) && !covered, `スクロール後（${cov} から）も、画面の一番上の行の上半分から始まり、その上半分は隠されていない`, { orb: pr && pr.cy, line: topLine, cov: s.coverage, covered });
+    await send(page, { type: "orb", on: false });
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+
   // 画面の下まで流れたら終わり、上下は元の向き。マスクは残る
   s = await send(page, { type: "set", coverage: "top" });
   s = await send(page, { type: "orb", on: true });
-  ok(s.orb && s.coverage === "top", "上下モード（上半分）から始める", s);
+  ok(s.orb && s.coverage === "bottom", "上下モード（上半分）から始めても、一番上の行の上半分が見える向き（下半分）に替えてから走る", s);
   const t0 = Date.now();
   let seen = 0, lastCy = -1, mono = true;
   while (Date.now() - t0 < 60000) {
