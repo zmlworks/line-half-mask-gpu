@@ -12,6 +12,8 @@
   ]);
   let own = () => false; // 自分の重ねの中の要素かどうか
   const PUNCT = /[。．]|\.(?=\s|$)/g, MAX_MARKS = 800;
+  // 英文の単語: 空白で区切られた並びのうち、ASCII の英字を含み、ASCII の文字だけでできたもの（数字や記号が付いていてもよい）。
+  const LATIN = /[\x21-\x7e]+/g, HAS_LETTER = /[A-Za-z]/, MAX_WORDS = 1500;
 
   function isSkippedElement(el) {
     if (!el || own(el)) return true;
@@ -121,6 +123,51 @@
     while ((n = walker.nextNode())) out.push(n);
   }
 
+  // 文字列 node の中の英文の単語を探して、四角を words に足す。
+  function scanWords(node, list, clip, view, words, range) {
+    let near = false;
+    for (let i = 0; i < list.length && !near; i++) near = list[i].bottom > view.top && list[i].top < view.bottom;
+    if (!near) return;
+    const text = node.nodeValue;
+    LATIN.lastIndex = 0;
+    for (let m; words.length < MAX_WORDS && (m = LATIN.exec(text)); ) {
+      if (!HAS_LETTER.test(m[0])) continue;
+      range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+      const rects = range.getClientRects();
+      for (let k = 0; k < rects.length; k++) {
+        const r = rects[k];
+        if (r.width <= 0 || r.height <= 0) continue;
+        const v = visibleBox({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, clip }, view);
+        if (v.right - v.left < 1 || v.bottom - v.top < r.height * 0.5) continue;
+        words.push({ left: v.left, top: r.top, right: v.right, bottom: r.bottom, height: r.height });
+      }
+    }
+  }
+
+  // 英文の単語の四角ごとに、行を見つけて、上下の境目を「上から eng%」にする（既定の境目との差の帯を返す）。
+  // add: 覆いを足す帯、cut: 覆いから外す帯。座標はビューポート。
+  function englishBands(lines, words, coverage, ratio, eng) {
+    const add = [], cut = [], frac = ratio / 100, e = eng / 100;
+    if (coverage !== "top" && coverage !== "bottom") return { add, cut };
+    for (const w of words) {
+      const cy = (w.top + w.bottom) / 2;
+      let line = null;
+      for (const l of lines) {
+        if (cy < l.top || cy > l.bottom || w.right <= l.left || w.left >= l.right) continue;
+        if (!line || l.bottom - l.top > line.bottom - line.top) line = l;
+      }
+      if (!line) continue;
+      const h = line.bottom - line.top, row = line.row;
+      const topPart = (row % 2 === 0) !== (coverage === "bottom");      // この行は上側を覆う（bands と同じ決め方）
+      const y0 = topPart ? line.top + h * frac : line.top + h * (1 - frac);   // 既定の境目
+      const y1 = line.top + h * e;                                            // 英文の境目
+      if (Math.abs(y1 - y0) < 0.5) continue;
+      const grows = topPart ? y1 > y0 : y1 < y0;      // 上側を覆う行は、境目が下がると覆いが広がる。下側を覆う行は逆
+      (grows ? add : cut).push({ left: w.left, top: Math.min(y0, y1), width: w.right - w.left, height: Math.abs(y1 - y0) });
+    }
+    return { add, cut };
+  }
+
   // 文字列 node の中の句点を探して、四角を marks に足す。clip は祖先の overflow で切られる範囲。
   function scanMarks(node, el, list, clip, view, marks, range) {
     let near = false;
@@ -140,8 +187,8 @@
   }
 
   function collectLinesIn(opt) {
-    const marks = [], range2 = opt ? document.createRange() : null;
-    if (!document.body) return Object.assign([], { marks });
+    const marks = [], words = [], range2 = opt ? document.createRange() : null;
+    if (!document.body) return Object.assign([], { marks, words });
     const nodes = [];
     collectTextNodes(document.body, nodes);
     const cache = new Map();
@@ -159,7 +206,8 @@
       try { list = range.getClientRects(); } catch (_) { continue; }
       let rects = groups.get(info.box);
       if (!rects) groups.set(info.box, rects = []);
-      if (opt) scanMarks(node, el, list, c, opt.view, marks, range2);
+      if (opt && opt.punct) scanMarks(node, el, list, c, opt.view, marks, range2);
+      if (opt && opt.eng) scanWords(node, list, c, opt.view, words, range2);
       for (let i = 0; i < list.length; i++) {
         const r = list[i];
         if (r.width <= 0 || r.height <= 0) continue;
@@ -170,7 +218,7 @@
     for (const rects of groups.values()) {
       for (const l of clusterLines(rects)) lines.push(l);
     }
-    return Object.assign(numberRows(lines), { marks });
+    return Object.assign(numberRows(lines), { marks, words });
   }
 
   function collectLines(isOwn, opt) {
@@ -198,5 +246,5 @@
     return out;
   }
 
-  globalThis.LineHalfMaskLines = { collectLines, bands };
+  globalThis.LineHalfMaskLines = { collectLines, bands, englishBands };
 })();

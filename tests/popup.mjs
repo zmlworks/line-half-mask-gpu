@@ -97,14 +97,23 @@ last = await page.evaluate(() => __saved.at(-1));
 ok(last.solid === true && last.sc === "#112233" && !("alpha" in last), "単色モードと色が保存される（濃さは保存しない）", last);
 await page.uncheck("#solid");
 
-// 句点を目立たせる（試験）: 最初はオフで、選ぶ欄は使えない
-ok(!(await page.isChecked("#punct")) && await page.isDisabled("#pmode"), "句点を目立たせる: 最初はオフ（選ぶ欄は使えない）");
-await page.check("#punct");
-ok(await page.isEnabled("#pmode") && await page.locator("#pmode option").count() === 3, "オンにすると A・B・C を選べる");
-await page.selectOption("#pmode", "2");
+// 句点を目立たせる（試験）: A・B・C は別々のチェックボックスで、最初はすべてオフ
+ok(!(await page.isChecked("#pa")) && !(await page.isChecked("#pb")) && !(await page.isChecked("#pc")) && await page.locator("#punct, #pmode").count() === 0, "句点を目立たせる: A・B・C の 3 つのチェックボックスで、最初はすべてオフ");
+await page.check("#pa"); await page.check("#pc");
 last = await page.evaluate(() => __saved.at(-1));
-ok(last.punct === true && last.pmode === 2, "選んだ方式が保存される", last);
-await page.selectOption("#pmode", "0"); await page.uncheck("#punct");
+ok(last.pa === true && last.pb === false && last.pc === true, "A と C を組み合わせて保存できる", last);
+await page.check("#pb");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.pa && last.pb && last.pc, "3 つとも オンにできる", last);
+await page.uncheck("#pa"); await page.uncheck("#pb"); await page.uncheck("#pc");
+const ph = await page.locator("h2").allTextContents();
+ok(ph.indexOf("句点（。 .）を目立たせる（試験）") < ph.indexOf("縞の設定"), "句点の欄は縞の設定より上にある", ph);
+ok(!(await page.isChecked("#eng")) && await page.isDisabled("#engRatio") && (await page.inputValue("#engRatio")) === "70", "英文の境目: 最初はオフ、70%");
+await page.check("#eng");
+await page.fill("#engRatio", "95"); await page.dispatchEvent("#engRatio", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(await page.isEnabled("#engRatio") && last.eng === true && last.engRatio === 85, "英文の境目をオンにして、割合は 85 までに丸める", last);
+await page.fill("#engRatio", "70"); await page.dispatchEvent("#engRatio", "change"); await page.uncheck("#eng");
 
 // Gesturefy 用のコピーは別ページ
 ok(await page.locator("button[data-copy]").count() === 0 && !text.includes("アドオン ID") && !text.includes("Alt+Shift"), "ポップアップにコピーボタンもショートカットの説明も無い（ヘルプへ移した）");

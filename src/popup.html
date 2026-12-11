@@ -38,6 +38,16 @@
 <button id="lock" type="button">クリック入れ替えモード</button>
 <p class="note">操作不能になり、クリックで上下が入れ替わる</p>
 <div class="row"><span>マスクの割合 (%)</span><input type="number" id="ratio" min="50" max="90"></div>
+<h2>句点（。 .）を目立たせる（試験）</h2>
+<div class="row">
+  <label><input type="checkbox" id="pa"> A 赤い字</label>
+  <label><input type="checkbox" id="pb"> B 赤い縦線</label>
+  <label><input type="checkbox" id="pc"> C 穴を開ける</label>
+</div>
+<div class="row">
+  <label><input type="checkbox" id="eng"> 英文の境目を下げる</label>
+  <label>上から <input type="number" id="engRatio" min="50" max="85" style="width:3.6em"> %</label>
+</div>
 <h2>縞の設定</h2>
 <div class="row"><span style="min-width:0">白</span><input type="number" id="wa" min="1" max="200">px
   <span style="min-width:0">黒</span><input type="number" id="wb" min="1" max="200">px</div>
@@ -60,11 +70,6 @@
     <label><input type="checkbox" id="rndWander"> うろつき</label>
   </div>
 </fieldset>
-<h2>句点（。 .）を目立たせる（試験）</h2>
-<div class="row">
-  <label><input type="checkbox" id="punct"> 有効</label>
-  <select id="pmode"><option value="0">A 赤い字</option><option value="1">B 赤い縦線</option><option value="2">C 穴を開けて元の字</option></select>
-</div>
 <p class="note"><a href="#" id="help">ヘルプ（ショートカット、Gesturefy）</a></p>
 <script src="engine.js"></script>
 <script src="popup.js"></script>

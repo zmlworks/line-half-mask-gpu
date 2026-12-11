@@ -1,7 +1,7 @@
 // 設定の画面。縞の設定は storage に保存し、開いているタブへすぐ反映する。マスクの操作はいまのタブだけ（background 経由）。
 const api = globalThis.browser || globalThis.chrome;
 const E = StripeWanderEngine, $ = (id) => document.getElementById(id);
-const NUM = ["wa", "wb", "speed", "rotSpeed"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "punct"], COL = ["ca", "cb", "sc"];
+const NUM = ["wa", "wb", "speed", "rotSpeed"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng"], COL = ["ca", "cb", "sc"];
 const INV = { full: "off", off: "full", top: "bottom", bottom: "top" }, NAME = { off: "オフ", full: "オン（全行）", top: "上半分から交互", bottom: "下半分から交互" };
 let cfg = Object.assign(E.defaults(), { ratio: 50 }), cur = null;
 
@@ -29,8 +29,8 @@ function show() {
   $("sc").disabled = !cfg.solid;
   $("ratio").value = cfg.ratio;
   $("rotSpeed").disabled = !cfg.rot;
-  $("pmode").value = cfg.pmode;
-  $("pmode").disabled = !cfg.punct;
+  $("engRatio").value = cfg.engRatio;
+  $("engRatio").disabled = !cfg.eng;
 }
 
 function save() {
@@ -53,7 +53,7 @@ $("mode").onchange = () => { cfg.mode = $("mode").checked ? 1 : 0; save(); };
 NUM.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
 CHK.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).checked; save(); }; });
 COL.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
-$("pmode").onchange = () => { cfg.pmode = +$("pmode").value; save(); };
+$("engRatio").onchange = () => { cfg.engRatio = $("engRatio").value; save(); };
 $("ratio").onchange = () => { cfg.ratio = $("ratio").value; save(); };
 api.storage.local.get("lhmg").then((r) => { cfg = Object.assign(E.normalize(r.lhmg), { ratio: clampRatio(r.lhmg && r.lhmg.ratio) }); show(); });
 ask({ type: "get" }).then(showState);

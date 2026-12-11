@@ -21,7 +21,7 @@ const browser = await firefox.launch();
 {
   const { ctx, page } = await openPage(browser, { html, w: 900, h: 420 });
   const plainPng = path.join(tmp, "p-plain.png"), maskedPng = path.join(tmp, "p-masked.png");
-  await setCfg(page, { ...BLUE, punct: false });
+  await setCfg(page, { ...BLUE });
   await send(page, { type: "set", coverage: "off" });
   await shot(page, plainPng);
   ok(await page.evaluate(() => !__lhmg.host && __lhmg.marks.length === 0), "既定（オフ）: 重ねも印も無い");
@@ -31,7 +31,7 @@ const browser = await firefox.launch();
   ok(await page.evaluate(() => __lhmg.marks.length === 0 && __lhmg.holes.length === 0), "既定（オフ）: 印の測定もしない");
 
   // 検出: 対象になる句点だけ
-  await setCfg(page, { ...BLUE, punct: true, pmode: 0 });
+  await setCfg(page, { ...BLUE, pa: true });
   await page.waitForTimeout(500);
   const first = await page.evaluate(() => __lhmg.marks.slice(0, 9).map((m) => m.ch));
   // 1 段落目: 。 ． here. Mr. left.  2 段落目: 。 。 sentence. one.   ※ 3.14、v1.2、... は対象外
@@ -40,7 +40,7 @@ const browser = await firefox.launch();
   ok(await page.evaluate(() => __lhmg.marks.length) < 80, "長いページでも、画面の近くの印だけ（全 80 段落ぶんを作らない）", await page.evaluate(() => __lhmg.marks.length));
 
   for (const mode of [0, 1, 2]) {
-    await setCfg(page, { ...BLUE, punct: true, pmode: mode });
+    await setCfg(page, { ...BLUE, ...[{ pa: true }, { pb: true }, { pc: true }][mode] });
     const png = path.join(tmp, `p-mode${mode}.png`), js = path.join(tmp, `p-mode${mode}.json`);
     await shot(page, png);
     const cur = await page.evaluate(() => ({ marks: __lhmg.marks.filter((m) => m.y + m.h < 400).map((m) => [m.x, m.y, m.w, m.h]), holes: __lhmg.holes.filter((h) => h.y + h.h < 400).map((h) => [h.x, h.y, h.w, h.h]), n: document.documentElement.children.length }));
@@ -51,8 +51,23 @@ const browser = await firefox.launch();
     ok(mode === 2 ? cur.n === childCount : cur.n === childCount + 1, `${NAME[mode]}: 追加の要素は ${mode === 2 ? "無し（窓の経路に穴を足すだけ）" : "印の重ね 1 つ"}`, cur.n - childCount);
   }
 
+  // 組み合わせ: A+B、A+C、B+C、A+B+C
+  for (const [label, flags] of [["A+B", { pa: true, pb: true }], ["A+C", { pa: true, pc: true }], ["B+C", { pb: true, pc: true }], ["A+B+C", { pa: true, pb: true, pc: true }]]) {
+    await setCfg(page, { ...BLUE, ...flags });
+    const png = path.join(tmp, `p-${label}.png`), js = path.join(tmp, `p-${label}.json`);
+    await shot(page, png);
+    const cur = await page.evaluate(() => ({ marks: __lhmg.marks.filter((m) => m.y + m.h < 400).map((m) => [m.x, m.y, m.w, m.h]), holes: __lhmg.holes.filter((h) => h.y + h.h < 400).map((h) => [h.x, h.y, h.w, h.h]), n: document.documentElement.children.length, overlay: [...document.documentElement.children].filter((e) => e.firstElementChild && (getComputedStyle(e.firstElementChild).color === "rgb(255, 0, 0)" || getComputedStyle(e.firstElementChild).backgroundColor === "rgb(255, 0, 0)")).length }));
+    const check = async (mode) => { fs.writeFileSync(js, JSON.stringify({ mode, line: !!flags.pb, ...cur })); return py([plainPng, maskedPng, png, js]); };
+    if (flags.pb) { const r = await check(1); ok(r.length >= 5 && r.every((x) => x.ok), `${label}: 赤い縦線がある（${r.length} か所）`, r.filter((x) => !x.ok).slice(0, 2)); }
+    if (flags.pa) { const r = await check(0); ok(r.length >= 5 && r.every((x) => x.ok), `${label}: 赤い字が元の字の位置にある（${r.length} か所）`, r.filter((x) => !x.ok).slice(0, 2)); }
+    if (flags.pc) {
+      ok(cur.holes.length >= 5, `${label}: 穴がある（${cur.holes.length}）`);
+      if (!flags.pa) { const r = (await check(2)).filter((x) => x.plain > 0); ok(r.length >= 4 && r.every((x) => x.ok), `${label}: 穴から元の字が見える（${r.length} か所）`, r.filter((x) => !x.ok).slice(0, 2)); }
+    } else ok(cur.holes.length === 0, `${label}: C がオフなら穴は無い`);
+    ok(cur.overlay === 1 && cur.n === childCount + 1, `${label}: 印の重ねは 1 つ`, cur.n - childCount);
+  }
   // 全画面では印を出さず、終わると戻る
-  await setCfg(page, { ...BLUE, punct: true, pmode: 0 });
+  await setCfg(page, { ...BLUE, pa: true });
   await page.waitForTimeout(400);
   const redCount = () => page.evaluate(() => { let n = 0; for (const e of document.documentElement.children) if (e.firstElementChild && getComputedStyle(e.firstElementChild).color === "rgb(255, 0, 0)") n += e.children.length; return n; });
   const before = await redCount();
@@ -68,9 +83,9 @@ const browser = await firefox.launch();
   await page.evaluate(() => scrollTo(0, 1234));
   await page.waitForTimeout(600);
   const plain2 = path.join(tmp, "p-plain2.png"), masked2 = path.join(tmp, "p-masked2.png"), a2 = path.join(tmp, "p-a2.png");
-  await setCfg(page, { ...BLUE, punct: false }); await send(page, { type: "set", coverage: "off" }); await shot(page, plain2);
+  await setCfg(page, { ...BLUE }); await send(page, { type: "set", coverage: "off" }); await shot(page, plain2);
   await send(page, { type: "set", coverage: "bottom" }); await shot(page, masked2);
-  await setCfg(page, { ...BLUE, punct: true, pmode: 0 }); await shot(page, a2);
+  await setCfg(page, { ...BLUE, pa: true }); await shot(page, a2);
   const cur2 = await page.evaluate(() => ({ mode: 0, marks: __lhmg.marks.map((m) => [m.x, m.y - scrollY, m.w, m.h]).filter((m) => m[1] > 0 && m[1] + m[3] < 400), holes: [] }));
   fs.writeFileSync(path.join(tmp, "p-a2.json"), JSON.stringify(cur2));
   const r2 = py([plain2, masked2, a2, path.join(tmp, "p-a2.json")]);
@@ -88,15 +103,16 @@ const browser = await firefox.launch();
     const f = path.join(shots, `${label}.png`);
     await shot(page, f); files.push([label, f]);
   };
-  await take("0-plain", { ...base, punct: false }, "off");
-  await take("1-mask-only", { ...base, punct: false }, "bottom");
-  for (const m of [0, 1, 2]) await take(`${m + 2}-mode-${"ABC"[m]}`, { ...base, punct: true, pmode: m }, "bottom");
+  await take("0-plain", { ...base }, "off");
+  await take("1-mask-only", { ...base }, "bottom");
+  for (const m of [0, 1, 2]) await take(`${m + 2}-mode-${"ABC"[m]}`, { ...base, ...[{ pa: true }, { pb: true }, { pc: true }][m] }, "bottom");
+  await take("5-mode-ABC", { ...base, pa: true, pb: true, pc: true }, "bottom");
   fs.writeFileSync(path.join(tmp, "side.json"), JSON.stringify(files));
   execFileSync("python3", ["-c", `
 import json
 from PIL import Image, ImageDraw, ImageFont
 files = json.load(open("${path.join(tmp, "side.json")}"))
-labels = {"0-plain": "mask off", "1-mask-only": "mask only (feature off)", "2-mode-A": "A: red glyph", "3-mode-B": "B: red vertical rule", "4-mode-C": "C: hole in the mask"}
+labels = {"0-plain": "mask off", "1-mask-only": "mask only (feature off)", "2-mode-A": "A: red glyph", "3-mode-B": "B: red vertical rule", "4-mode-C": "C: hole in the mask", "5-mode-ABC": "A+B+C combined"}
 ims = [Image.open(f).convert("RGB").crop((0, 0, 900, 330)) for _, f in files]
 font = ImageFont.load_default(size=18)
 W, H = 900, 330 + 30
@@ -108,7 +124,7 @@ out.save("${path.join(shots, "side-by-side.png")}")
 # 句点のまわりの拡大（4 倍）: 同じ場所の 5 つを横に並べる
 crop = (130, 30, 260, 100)
 zs = [im.crop(crop).resize(((crop[2]-crop[0]) * 3, (crop[3]-crop[1]) * 3), Image.NEAREST) for im in ims]
-zo = Image.new("RGB", (zs[0].width * 5 + 40, zs[0].height + 30), (90, 90, 90))
+zo = Image.new("RGB", (zs[0].width * len(zs) + 10 * (len(zs) - 1), zs[0].height + 30), (90, 90, 90))
 d = ImageDraw.Draw(zo)
 for i, ((name, _), z) in enumerate(zip(files, zs)):
     zo.paste(z, (i * (z.width + 10), 30)); d.text((i * (z.width + 10) + 4, 6), labels[name], fill=(255, 255, 255), font=font)
@@ -123,7 +139,7 @@ zo.save("${path.join(shots, "zoom.png")}")
     `<p>段落${i}。これは長い記事の一部です。行の半分マスクの負荷を測ります。Sentence number ${i}. 同じような文を何度も繰り返します。<b>太字</b>と<code>code</code>も混ぜます。</p>`).join("")}</article>`;
   const { ctx, page } = await openPage(browser, { html: heavy, w: 1920, h: 1080 });
   const out = {};
-  for (const [name, cfg] of [["off", { punct: false }], ["A", { punct: true, pmode: 0 }], ["B", { punct: true, pmode: 1 }], ["C", { punct: true, pmode: 2 }]]) {
+  for (const [name, cfg] of [["off", {}], ["A", { pa: true }], ["B", { pb: true }], ["C", { pc: true }]]) {
     await setCfg(page, { ...BLUE, ...cfg });
     await send(page, { type: "set", coverage: "bottom" });
     await page.waitForTimeout(600);

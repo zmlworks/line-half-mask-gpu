@@ -64,7 +64,7 @@ if (scene.startsWith("lite")) {
   await page.addScriptTag({ content: "Math.random = () => 0.5;" });
   await page.addScriptTag({ content: (await import("./lib.mjs")).stub + scripts.join("\n") });
   const cfg = { "gpu-default": {}, "gpu-flow": { rot: false, speed: 60 }, "gpu-full": {}, "gpu-fullscreen": {} }[scene];
-  if (process.env.PUNCT) Object.assign(cfg, { punct: true, pmode: +process.env.PUNCT });      // 句点を目立たせる試験機能（0 赤い字 / 1 赤い縦線 / 2 穴）
+  if (process.env.PUNCT) Object.assign(cfg, { ["pa", "pb", "pc"][+process.env.PUNCT]: true });      // 句点を目立たせる試験機能（0 赤い字 / 1 赤い縦線 / 2 穴）
   await setCfg(page, cfg);
   if (scene === "gpu-fullscreen") await send(page, { type: "fullscreen", on: true });
   else await send(page, { type: "set", coverage: scene === "gpu-full" ? "full" : "bottom" });

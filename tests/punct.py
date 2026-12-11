@@ -23,6 +23,12 @@ if info["mode"] in (0, 1):
             if info["mode"] == 0:      # 赤い字: 赤い字の四角の中の墨の 85% 以上が赤で覆われ（cover[1]）、赤い画素の 65% 以上が元の墨の上にある（cover[0]。赤い字の縁のにじみは墨と判定されないため 100% にならない）
                 R, I = red(test)[cell], ink(plain)[cell]
                 box = np.zeros_like(R); box[tr[1]:tr[3] + 1, tr[0]:tr[2] + 1] = True
+                if info.get("line"):          # B も一緒のとき: 縦線の列は数えない
+                    keep = np.ones(R.shape[1], bool)
+                    for c in range(R.shape[1]):
+                        if R[:, c].sum() >= 0.9 * R.shape[0]: keep[c] = False
+                    R, I = R[:, keep], I[:, keep]
+                    box = box[:, keep]
                 both = int((R & I).sum())
                 r["cover"] = [round(both / max(1, int(R.sum())), 2), round(both / max(1, int((I & box).sum())), 2)]
                 r["ok"] = bool(r["cover"][1] >= 0.85 and r["cover"][0] >= 0.65)
@@ -40,6 +46,9 @@ else:
         cell = (slice(int(y), int(y + h)), slice(int(x), int(x + w)))
         base = int(ink(plain)[cell].sum())            # 素の画面の墨
         got = int(ink(test)[cell].sum())              # 穴から見える墨
+        if info.get("line"):                          # B も一緒のとき: 縦線が覆うぶん、見える墨は少なくなる
+            got = got + int(red(test)[cell].sum()) - int((red(test)[cell] & ~ink(plain)[cell]).sum())
+            base = base
         ctl = int(ink(masked)[cell].sum())            # 穴なし（単色マスクだけ）の墨
         out.append({"plain": base, "hole": got, "masked": ctl, "ok": bool(base > 0 and got >= 0.8 * base and ctl == 0)})
 print(json.dumps(out))

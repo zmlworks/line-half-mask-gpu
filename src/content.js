@@ -56,7 +56,7 @@
     wrap.appendChild(stage);
     host.appendChild(wrap);
     document.documentElement.appendChild(host);
-    if (cfg.punct && cfg.pmode < 2) {                 // 窓の clip-path に切られないよう、窓とは別の重ね
+    if (cfg.pa || cfg.pb) {                 // 窓の clip-path に切られないよう、窓とは別の重ね
       marksEl = document.createElement("div");
       css(marksEl, "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block;z-index:" + Z);
       document.documentElement.appendChild(marksEl);
@@ -125,15 +125,18 @@
     for (const m of marks) {
       let st = styles.get(m.el);
       if (!st) styles.set(m.el, st = getComputedStyle(m.el));
-      const d = document.createElement("div");
-      if (cfg.pmode === 0) {
+      if (cfg.pb) {                                     // B: 赤い縦線（先に置く。A があれば字がその上）
+        const d = document.createElement("div");
+        css(d, `all:initial;position:absolute;left:${snap(m.x + inkCenter(st, m.ch) - w / 2)}px;top:${m.y}px;width:${w}px;height:${m.h}px;display:block;background:#ff0000`);
+        frag.appendChild(d);
+      }
+      if (cfg.pa) {                                     // A: 赤い字
+        const d = document.createElement("div");
         css(d, `all:initial;position:absolute;left:${m.x}px;top:${m.y}px;display:block;white-space:pre;color:#ff0000;line-height:${m.h}px;` +
           `font-family:${st.fontFamily};font-size:${st.fontSize};font-weight:${st.fontWeight};font-style:${st.fontStyle}`);
         d.textContent = m.ch;
-      } else {
-        css(d, `all:initial;position:absolute;left:${snap(m.x + inkCenter(st, m.ch) - w / 2)}px;top:${m.y}px;width:${w}px;height:${m.h}px;display:block;background:#ff0000`);
+        frag.appendChild(d);
       }
-      frag.appendChild(d);
     }
     marksEl.replaceChildren(frag);
   }
@@ -145,11 +148,18 @@
     measures++;
     const W = innerWidth, H = innerHeight, sx = scrollX, sy = scrollY;
     const view = { left: -W, top: -H, right: 2 * W, bottom: 2 * H };
-    const lines = L.collectLines(own, cfg.punct ? { view } : null);
+    const punct = cfg.pa || cfg.pb || cfg.pc, eng = cfg.eng && coverage !== "full";
+    const lines = L.collectLines(own, punct || eng ? { view, punct, eng } : null);
     const bands = L.bands(lines, view, coverage, ratio);
     const rects = bands.map((b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) }));
     const marks = lines.marks.map((m) => ({ x: m.left + sx, y: m.top + sy, w: m.width, h: m.height, ch: m.ch, el: m.el }));
-    span = { rects, holes: cfg.punct && cfg.pmode === 2 ? holesOf(marks, rects) : [], marks, top: sy - H, bottom: sy + 2 * H, left: sx - W, right: sx + 2 * W };
+    const holes = cfg.pc ? holesOf(marks, rects) : [];
+    if (eng) {                                   // 英文の単語: 境目を動かす。足す帯は窓と同じ向き、外す帯は穴と同じ逆向き
+      const eb = L.englishBands(lines, lines.words, coverage, ratio, cfg.engRatio), doc = (b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) });
+      for (const b of eb.add) rects.push(doc(b));
+      holes.push(...holesOf(eb.cut.map(doc), rects));
+    }
+    span = { rects, holes, marks, top: sy - H, bottom: sy + 2 * H, left: sx - W, right: sx + 2 * W };
     drawMarks(marks);
     applyClip();
   }
