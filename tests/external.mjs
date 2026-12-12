@@ -11,14 +11,14 @@ const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " :
 
 const GESTUREFY = "{506e023c-7f2b-40a3-8066-bc5deb40aebe}";
 const extListeners = [];
-let coverage = "off", lockState = false;
+let coverage = "off", lockState = false, pickState = false;
 const sent = [];
 const api = {
   tabs: {
     query: async () => [{ id: 7 }],
     sendMessage: async (id, m) => {
       sent.push({ ...m });
-      return { coverage, fs: false, lock: lockState };
+      return { coverage, fs: false, lock: lockState, pick: pickState };
     }
   },
   scripting: { executeScript: async () => {} },
@@ -51,6 +51,14 @@ lockState = true;
 await typesAfter(() => fire({ cmd: "lock" }));
 ok(sent.find((x) => x.type === "lock").on === false, "ロック中に lock を受けると終了（on: false）", sent);
 lockState = false;
+
+ok((await typesAfter(() => fire({ cmd: "orbclick" }))).join() === "pick", "JSON {cmd:orbclick} をクリックで紫の玉モード（pick）として渡す");
+ok((await typesAfter(() => fire("orbclick"))).join() === "pick", "文字列 orbclick も受け取る");
+ok(sent.find((x) => x.type === "pick").on === true, "orbclick の開始/終了も background が決める（モード中でなければ開始）", sent);
+pickState = true;
+await typesAfter(() => fire({ cmd: "orbclick" }));
+ok(sent.find((x) => x.type === "pick").on === false, "モード中に orbclick を受けると終了（on: false）", sent);
+pickState = false;
 
 coverage = "off";
 ok((await typesAfter(() => fire({ cmd: "swap" }))).join() === "", "オフのとき swap は入れ替えを送らない（状態を見るだけ）", sent);

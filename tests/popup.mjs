@@ -6,16 +6,17 @@ let n = 0, fails = 0;
 const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " : "FAIL"}  ${msg}${info === undefined ? "" : "  " + JSON.stringify(info)}`); };
 const stub = `
   (() => {
-    window.close = () => { window.__closed = true; }; window.__saved = []; window.__cmds = []; window.__opened = 0; let lock = false, orb = false; let cov = "bottom", fs = false;
+    window.close = () => { window.__closed = true; }; window.__saved = []; window.__cmds = []; window.__opened = 0; let lock = false, pick = false, orb = false; let cov = "bottom", fs = false;
     window.browser = {
       storage: { local: { get: async () => ({}), set: async (o) => { __saved.push(o.lhmg); } } },
       runtime: { sendMessage: async (m) => {
         const c = m.cmd; __cmds.push(c);
         if (c.type === "set") { cov = c.coverage; if (cov !== "top" && cov !== "bottom") lock = false; }
         if (c.type === "fullscreen") fs = !fs;
-        if (c.type === "lock") lock = !lock;
+        if (c.type === "lock") { lock = !lock; pick = false; }
+        if (c.type === "pick") { pick = !pick; lock = false; }
         if (c.type === "orb") orb = c.on;
-        return { coverage: cov, fs, lock, orb, ratio: 50, measures: 1 };
+        return { coverage: cov, fs, lock, pick, orb, ratio: 50, measures: 1 };
       }, openOptionsPage: async () => { __opened++; } } };
   })();`;
 const browser = await firefox.launch();
@@ -89,6 +90,15 @@ await page.evaluate(() => { __closed = false; });
 await page.click("#lock");
 ok(await page.textContent("#lock") === "クリック入れ替えモード" && !(await page.evaluate(() => __closed)), "もう一度押すと終了（閉じない）");
 
+// クリックで紫の玉モード
+ok(await page.textContent("#pick") === "クリックで紫の玉モード", "クリックで紫の玉モードのボタンがある");
+await page.click("#pick");
+ok((await page.evaluate(() => __cmds.at(-1))).type === "pick" && await page.evaluate(() => __closed), "押すと命令が送られ、ポップアップが閉じる");
+ok((await page.textContent("#status")).includes("クリックで紫の玉") && await page.textContent("#pick") === "クリックで紫の玉を終える", "モード中は状態と、ボタンの文字が変わる");
+await page.evaluate(() => { __closed = false; });
+await page.click("#pick");
+ok(await page.textContent("#pick") === "クリックで紫の玉モード" && !(await page.evaluate(() => __closed)), "もう一度押すと終了（閉じない）");
+
 // 単色モード
 ok(await page.isDisabled("#sc") && (await page.inputValue("#sc")) === "#000000", "単色モードは最初はオフで、色は黒");
 await page.check("#solid");
@@ -126,6 +136,16 @@ await page.fill("#orbSpeed", "9999"); await page.dispatchEvent("#orbSpeed", "cha
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbSpeed === 5000, "速さが保存される（20〜5000 に丸める）", last.orbSpeed);
 await page.fill("#orbSpeed", "500"); await page.dispatchEvent("#orbSpeed", "change");
+
+// 玉の大きさ
+ok((await page.inputValue("#orbScale")) === "1", "玉の大きさの既定は 1 倍");
+await page.fill("#orbScale", "1.75"); await page.dispatchEvent("#orbScale", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbScale === 1.8 && (await page.inputValue("#orbScale")) === "1.8", "玉の大きさが保存される（0.1 刻み）", last.orbScale);
+await page.fill("#orbScale", "9"); await page.dispatchEvent("#orbScale", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbScale === 3, "玉の大きさは 0.5〜3 倍に丸める", last.orbScale);
+await page.fill("#orbScale", "1"); await page.dispatchEvent("#orbScale", "change");
 
 // きらめきの色
 ok((await page.inputValue("#orbColor")) === "#ffb000", "きらめきの色の既定は赤っぽい黄色（#ffb000）");

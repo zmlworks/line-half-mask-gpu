@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ブログのような複雑なページ（検証用）</title>
+<style>
+  html { font-size: 16px; }
+  body { margin: 0; display: flex; font-family: "Noto Sans CJK JP", sans-serif; color: #222; background: #fff; }
+  body > header { position: fixed; top: 0; left: 0; right: 0; height: 48px; background: #f4f4f8; border-bottom: 1px solid #ddd; z-index: 5; display: flex; align-items: center; padding: 0 16px; font-weight: 700; }
+  body > aside { position: sticky; top: 48px; align-self: flex-start; width: 240px; height: calc(100vh - 48px); overflow: auto; flex: none; padding: 16px; box-sizing: border-box; border-right: 1px solid #eee; font-size: 14px; line-height: 1.9; }
+  body > aside li { margin: 0; }
+  .wrap { flex: 1; min-width: 0; padding: 72px 32px 40px; }
+  .wrap > article { max-width: 640px; margin: 0 auto; transform: translateZ(0); }
+  article h2 { font-size: 1.5rem; line-height: 1.6; margin: 32px 0 12px; }
+  body .wrap article p { font-size: 1.125rem; line-height: 1.9; margin: 0 0 24px; }
+  .note { position: relative; padding: 12px 16px; background: #fafaf0; border-left: 4px solid #e0c040; }
+  .cols { columns: 2; column-gap: 24px; font-size: 1rem !important; }
+</style>
+</head>
+<body>
+<header>ブログ（検証用）</header>
+<aside id="toc"><b>目次</b><ol>
+  <li>はじめに</li><li>行の半分マスクとは</li><li>使い方</li><li>紫の玉</li><li>クリックで始める</li><li>大きさ</li><li>よくある質問</li><li>まとめ</li><li>付録 A</li><li>付録 B</li><li>付録 C</li><li>付録 D</li>
+</ol></aside>
+<div class="wrap"><article>
+  <h2 id="s1">はじめに</h2>
+  <p>この記事は、ブログのような複雑な構造のページで、紫の玉がどう見えるかを確かめるための検証用の文章です。左には目次があり、上には固定の見出しがあります。</p>
+  <p>本文は中央に寄せた幅の限られた欄にあり、段落ごとに行の高さや文字の大きさが少しずつ違います。こうした違いがあっても、玉の中に浮かぶ字は、その場所の字でなければなりません。</p>
+  <h2 id="s2">行の半分マスクとは</h2>
+  <p class="note">行の上半分と下半分を、一行ごとに交互に覆う試作のアドオンです。覆いは縞でも単色でもよく、読む練習のために使います。この段落は枠で囲んであります。</p>
+  <p>次の段落は二段組みです。</p>
+  <p class="cols">二段組みの段落です。段の中でも行は交互に覆われます。左の段の終わりから右の段の始まりへは、玉は飛びません。段の中の字も、正しい場所に浮かぶかを確かめます。もう少し文を足して、二段がそれぞれ数行になるようにします。</p>
+  <h2 id="s3">使い方</h2>
+  <p>ポップアップから紫の玉を始めるか、クリックで始めるモードを使います。クリックで始めるモードでは、ページはホイールのスクロール以外の操作を受けません。クリックしたところの近くの隙間から玉が流れ始めます。</p>
+  <p>さらに文章を続けます。長い記事では、目次の行から玉が流れ始めると本文にたどり着くまで時間がかかるので、クリックで始められると便利です。最後の行まで確かめます。</p>
+</article></div>
+</body>
+</html>

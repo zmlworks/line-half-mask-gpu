@@ -12,6 +12,7 @@ const ok = (c, msg) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
   ok(d.aa === true && d.solid === false && d.sc === "#000000", "aa と単色モードの既定（オフ、黒）");
   ok(d.pa === false && d.pb === false && d.pc === false && d.eng === false && d.engRatio === 70, "句点を目立たせる A・B・C と、英文の境目は、既定ではオフ（英文の境目は 70%）");
   ok(d.orbColor === "#ffb000" && E.normalize({ orbColor: "#FF4000" }).orbColor === "#ff4000" && E.normalize({ orbColor: "red" }).orbColor === "#ffb000", "きらめきの色は、既定 #ffb000。#rrggbb 以外は既定に戻す");
+  ok(d.orbScale === 1 && E.normalize({ orbScale: 1.26 }).orbScale === 1.3 && E.normalize({ orbScale: 9 }).orbScale === 3 && E.normalize({ orbScale: 0.1 }).orbScale === 0.5 && E.normalize({ orbScale: "x" }).orbScale === 1, "玉の大きさの倍率は、既定 1 で、0.5〜3 に 0.1 刻みで丸める");
   ok(d.orbSpeed === 500 && E.normalize({ orbSpeed: 99999 }).orbSpeed === 5000 && E.normalize({ orbSpeed: 1 }).orbSpeed === 20 && E.normalize({ orbSpeed: "x" }).orbSpeed === 500, "紫の玉の速さは、既定 500 px/秒で、20〜5000 に丸める");
   ok(E.normalize({ engRatio: 99 }).engRatio === 85 && E.normalize({ engRatio: 10 }).engRatio === 50 && E.normalize({ engRatio: "x" }).engRatio === 70 && E.normalize({ pa: "yes" }).pa === false, "英文の境目は 50〜85 に丸める");
   ok(!("alpha" in d) && !("alpha" in E.normalize({ alpha: 5 })), "濃さの設定はない");

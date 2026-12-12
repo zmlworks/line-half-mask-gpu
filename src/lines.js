@@ -2,6 +2,7 @@
 // collectLines: 本文の文字から、横書きの行の四角（ビューポート座標）を、DOM 順に通しの行番号つきで返す。
 // 句点: opt（{ view }）を渡すと、表示の範囲 view の中にある「。」「．」と、文の終わりの「.」（直後が空白か文字列の終わり。「...」の最後は除く）の
 // 四角（ビューポート座標）を、戻り値の配列の marks に入れる。数字の間の「.」は、直後が空白でないので対象にならない。
+// 字: opt.band（ビューポート座標の四角）を渡すと、その中に見えている字（空白以外）の四角と字と要素を chars に入れる（紫の玉のきらめき）。
 // bands: 行ごとの上半分／下半分（割合 ratio）を、範囲 view の中の四角にして返す。
 (() => {
   if (globalThis.LineHalfMaskLines) return;
@@ -11,7 +12,7 @@
     "OPTION", "SVG", "CANVAS", "VIDEO", "AUDIO", "IMG", "RT", "RP"
   ]);
   let own = () => false; // 自分の重ねの中の要素かどうか
-  const PUNCT = /[。．]|\.(?=\s|$)/g, MAX_MARKS = 800;
+  const PUNCT = /[。．]|\.(?=\s|$)/g, MAX_MARKS = 800, CHAR = /\S/gu, MAX_CHARS = 3000;
   // 英文の単語: 空白で区切られた並びのうち、ASCII の英字を含み、ASCII の文字だけでできたもの（数字や記号が付いていてもよい）。
   const LATIN = /[\x21-\x7e]+/g, HAS_LETTER = /[A-Za-z]/, MAX_WORDS = 1500;
 
@@ -168,16 +169,16 @@
     return { add, cut };
   }
 
-  // 文字列 node の中の句点を探して、四角を marks に足す。clip は祖先の overflow で切られる範囲。
-  function scanMarks(node, el, list, clip, view, marks, range) {
+  // 文字列 node の中で re に合う字（句点、または空白以外のすべての字）を探して、範囲 view の中に見えている四角を out に足す。clip は祖先の overflow で切られる範囲。
+  function scanMarks(node, el, list, clip, view, marks, range, re = PUNCT, max = MAX_MARKS) {
     let near = false;
     for (let i = 0; i < list.length && !near; i++) near = list[i].bottom > view.top && list[i].top < view.bottom;
     if (!near) return;
     const text = node.nodeValue;
-    PUNCT.lastIndex = 0;
-    for (let m; marks.length < MAX_MARKS && (m = PUNCT.exec(text)); ) {
-      if (m[0] === "." && text[m.index - 1] === ".") continue;
-      range.setStart(node, m.index); range.setEnd(node, m.index + 1);
+    re.lastIndex = 0;
+    for (let m; marks.length < max && (m = re.exec(text)); ) {
+      if (re === PUNCT && m[0] === "." && text[m.index - 1] === ".") continue;
+      range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
       const r = range.getClientRects()[0];
       if (!r || r.width <= 0 || r.height <= 0) continue;
       const v = visibleBox({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, clip }, view);
@@ -187,8 +188,8 @@
   }
 
   function collectLinesIn(opt) {
-    const marks = [], words = [], range2 = opt ? document.createRange() : null;
-    if (!document.body) return Object.assign([], { marks, words });
+    const marks = [], words = [], chars = [], range2 = opt ? document.createRange() : null;
+    if (!document.body) return Object.assign([], { marks, words, chars });
     const nodes = [];
     collectTextNodes(document.body, nodes);
     const cache = new Map();
@@ -208,6 +209,7 @@
       if (!rects) groups.set(info.box, rects = []);
       if (opt && opt.punct) scanMarks(node, el, list, c, opt.view, marks, range2);
       if (opt && opt.eng) scanWords(node, list, c, opt.view, words, range2);
+      if (opt && opt.band) scanMarks(node, el, list, c, opt.band, chars, range2, CHAR, MAX_CHARS);
       for (let i = 0; i < list.length; i++) {
         const r = list[i];
         if (r.width <= 0 || r.height <= 0) continue;
@@ -218,7 +220,7 @@
     for (const rects of groups.values()) {
       for (const l of clusterLines(rects)) lines.push(l);
     }
-    return Object.assign(numberRows(lines), { marks, words });
+    return Object.assign(numberRows(lines), { marks, words, chars });
   }
 
   function collectLines(isOwn, opt) {

@@ -8,7 +8,7 @@
   if (globalThis.__lhmg) return;
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
   const Z = 2147483647, COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
-  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, lockEl = null, marksEl = null;
+  let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, pick = false, lockEl = null, marksEl = null;
   let orbOn = false, orbEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
@@ -229,23 +229,32 @@
     return fs;
   }
 
-  // ---- クリック入れ替えモード ----
+  // ---- クリック入れ替えモード・クリックで紫の玉モード ----
+  // どちらも、ページの上に透明な板を置いて、ホイールのスクロール以外の操作をふさぐ。Esc で終わる。
+  // クリック入れ替えモード（locked）: クリックで上下を入れ替える。クリックで紫の玉モード（pick）: クリックした近くの隙間から紫の玉を流す。
   const LOCK_EVENTS = ["mousedown", "mouseup", "pointerdown", "pointerup", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend"];
   const toTab = (cmd) => api.runtime.sendMessage({ type: "cmd", cmd }).catch(() => {});      // background 経由で、タブの全フレームに送る
-  const lockKey = (e) => { if (e.key === "Escape") toTab({ type: "lock", on: false }); };
-  const lockClick = (e) => { e.preventDefault(); e.stopPropagation(); toTab({ type: "swap" }); };
+  const lockKey = (e) => { if (e.key === "Escape") toTab({ type: pick ? "pick" : "lock", on: false }); };
+  const lockClick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (pick) setOrb(true, { x: e.clientX + scrollX, y: e.clientY + scrollY });   // 玉は一番上のページだけで流れる
+    else toTab({ type: "swap" });
+  };
 
-  // 始めるときは上下モードにする（全画面は終える）。終えるとマスクもオフにする。全行・オフ・全画面にしたときは、マスクはそのまま自動で終わる。
-  // どのフレームでも locked を持ち、ふさぐ板は一番上のページだけが出す。
-  function setLock(on) {
+  // 始めるときは上下モードにする（全画面と、もう一方のモードは終える）。終えるとマスクもオフにする。全行・オフ・全画面にしたときは、マスクはそのまま自動で終わる。
+  // どのフレームでも locked / pick を持ち、ふさぐ板は一番上のページだけが出す。
+  function setLock(on, kind = "lock") {
+    const isOn = kind === "pick" ? pick : locked;
     if (!on) {
-      if (locked) { unlock(); setCoverage("off"); }
+      if (isOn) { unlock(); setCoverage("off"); }
       return;
     }
+    if (isOn) return;
+    unlock();
     if (fs) setFs(false);
     if (!half()) setCoverage(lastHalf);
-    locked = true;
-    if (window !== window.top || lockEl) return;
+    if (kind === "pick") pick = true; else locked = true;
+    if (window !== window.top) return;
     lockEl = document.createElement("div");
     css(lockEl, "all:initial;position:fixed;inset:0;display:block;cursor:pointer;z-index:" + Z);
     LOCK_EVENTS.forEach((n) => lockEl.addEventListener(n, (e) => { e.preventDefault(); e.stopPropagation(); }));
@@ -255,7 +264,8 @@
   }
 
   function unlock() {
-    locked = false;
+    if (pick) stopOrb(true);
+    locked = pick = false;
     if (!lockEl) return;
     lockEl.remove(); lockEl = null;
     removeEventListener("keydown", lockKey, true);
@@ -275,7 +285,8 @@
   }
 
   // 始める（すでに走っていれば、元の向きに戻して最初から）。上下モードでなければ上下モードにし、全画面は終える。一番上のページだけ。
-  function setOrb(on) {
+  // at: クリックした点（文書の座標）。あれば、その近くの隙間から始める。
+  function setOrb(on, at) {
     stopOrb(true);
     if (!on || window !== window.top) return;
     if (fs) setFs(false);
@@ -285,19 +296,31 @@
     orbEl.style.cssText = "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block";
     document.documentElement.appendChild(orbEl);
     measure();                                                  // 行の位置つきで測り直す
-    nextPass(true);
+    nextPass(true, at);
   }
 
   const boxOf = (ls) => ls && { h: ls.reduce((m, l) => m + l.bottom - l.top, 0) / ls.length, top: Math.min(...ls.map((l) => l.top)), bottom: Math.max(...ls.map((l) => l.bottom)), left: Math.min(...ls.map((l) => l.left)), right: Math.max(...ls.map((l) => l.right)) };
 
   // 次の隙間を探して 1 回流す。first: 最初は、画面の一番上の行の上半分（その行のすぐ上の隙間）から。以降は、1 行ずつ下の隙間へ（必要なら入れ替えてから）。
-  function nextPass(first) {
+  // at（クリックした点）があれば、最初は画面の中でその点にいちばん近い行から。点が行の上半分より上ならその行の上半分、下ならその行と次の行の隙間。
+  function nextPass(first, at) {
     if (!orbOn || !span || !span.lines) return stopOrb(true);
     const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100, rows = new Map();
     for (const l of span.lines) { if (!rows.has(l.row)) rows.set(l.row, []); rows.get(l.row).push(l); }
     const hs = [...rows.values()].map((ls) => boxOf(ls).h).sort((p, q) => p - q), lh = hs[hs.length >> 1];   // ふつうの行の高さ（中央値）
+    const near = (a) => Math.hypot(Math.max(a.left - at.x, 0, at.x - a.right), Math.max(a.top - at.y, 0, at.y - a.bottom));
+    let from = -Infinity, upper = true;
+    if (first && at) {
+      let best = Infinity;
+      for (const [r, ls] of rows) {
+        const a = boxOf(ls), d = near(a);
+        if (a.bottom <= sy || a.top >= sy + H || d >= best) continue;
+        best = d; from = r; upper = at.y < (a.top + a.bottom) / 2;
+      }
+      if (!upper) { first = false; orbRow = from; }
+    }
     for (const r of [...rows.keys()].sort((p, q) => p - q)) {
-      if (r < orbRow) continue;
+      if (r < orbRow || r < from) continue;
       const a = boxOf(rows.get(r));
       if (first) {
         if (a.bottom <= sy || a.top >= sy + H) continue;                         // 画面の一番上の行を探す
@@ -317,11 +340,11 @@
 
   function runPass(r, lh, g) {
     const speed = Math.max(1, cfg.orbSpeed / dpr());
-    // 大きさは隙間によらず、画面の中のふつうの行の高さ（中央値）から決める（前と同じ、ふつうの隙間での大きさ）。
-    const D = lh * 1.35 + 4, T = Math.max(0.3, (g.right - g.left) / speed);
-    // 玉の中心の高さ。広い隙間（見える高さが玉の直径より大きい）では、ふつうの大きさの玉を 2 つ縦に並べて一緒に動かす。
+    // 大きさは隙間によらず、画面の中のふつうの行の高さ（中央値）から決め（ふつうの隙間での大きさ D0）、設定の倍率を掛ける。
+    const D0 = lh * 1.35 + 4, D = D0 * cfg.orbScale, T = Math.max(0.3, (g.right - g.left) / speed);
+    // 玉の中心の高さ。広い隙間（見える高さが、玉の直径とふつうの大きさの両方より大きい）では、玉を 2 つ縦に並べて一緒に動かす。
     // 将来、広い隙間を 2 回に分けて流すときは、この並びを 1 回ずつ使えばよい。
-    const gap = g.yB - g.yA, cys = gap > D ? [g.yA + D / 2, g.yB - D / 2] : [g.cy];
+    const gap = g.yB - g.yA, cys = gap > Math.max(D, D0) ? [g.yA + D / 2, g.yB - D / 2] : [g.cy];
     const frag = document.createDocumentFragment();
     for (const cy of cys) {
       const orb = document.createElement("div");
@@ -331,22 +354,23 @@
         { duration: T * 1000, easing: "linear", fill: "both" });
       frag.appendChild(orb);
     }
-    // きらめき: ページの文字の写しを、きらめきの色にして重ね、玉の円で切り抜く。玉より上（マスクの窓より下）なので、色はそのまま出る。
+    // きらめき: 玉の通る帯の中に見えている字を 1 字ずつ測り、その位置に同じ書体・大きさの字をきらめきの色で置いて、玉の円で切り抜く。
+    // 字の位置はページの実際の配置から測るので、ページの作り（固定の見出し、横の目次、段組みなど）によらず、字は元の字にぴったり重なる。
     // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉の紫もきらめきの字も出ない。
-    const ink = document.createElement("div"), bs = getComputedStyle(document.body), br = document.body.getBoundingClientRect();
-    ink.append(...[...document.body.cloneNode(true).childNodes].filter((n) => !(n.nodeType === 1 && own(n))));
-    ink.style.cssText = `all:initial;position:absolute;left:${br.left + scrollX}px;top:${br.top + scrollY}px;width:${br.width}px;box-sizing:border-box;display:block;` +
-      `padding:${bs.paddingTop} ${bs.paddingRight} ${bs.paddingBottom} ${bs.paddingLeft};border-style:solid;border-color:transparent;border-width:${bs.borderTopWidth} ${bs.borderRightWidth} ${bs.borderBottomWidth} ${bs.borderLeftWidth};` +
-      `font:${bs.fontStyle} ${bs.fontWeight} ${bs.fontSize}/${bs.lineHeight} ${bs.fontFamily};letter-spacing:${bs.letterSpacing};word-spacing:${bs.wordSpacing};text-align:${bs.textAlign};direction:${bs.direction};` +
-      `pointer-events:none;z-index:${Z - 1};color:${cfg.orbColor}`;
-    for (const e of ink.querySelectorAll("*")) {
-      e.style.setProperty("color", cfg.orbColor, "important"); e.style.setProperty("-webkit-text-fill-color", cfg.orbColor, "important");
-      e.style.setProperty("background", "transparent", "important"); e.style.setProperty("text-shadow", "none", "important");
-      e.style.setProperty("box-shadow", "none", "important"); e.style.setProperty("mix-blend-mode", "normal", "important");
+    const sx = scrollX, sy = scrollY, top = Math.min(...cys) - D / 2 - lh, bottom = Math.max(...cys) + D / 2 + lh;
+    const band = { left: g.left - D - sx, top: top - sy, right: g.right + D - sx, bottom: bottom - sy };
+    const ink = document.createElement("div"), styles = new Map();
+    ink.style.cssText = `all:initial;position:absolute;left:0;top:0;width:1px;height:1px;display:block;pointer-events:none;z-index:${Z - 1}`;
+    for (const c of L.collectLines(own, { band }).chars) {
+      let st = styles.get(c.el);
+      if (!st) styles.set(c.el, st = getComputedStyle(c.el));
+      const d = document.createElement("div");
+      css(d, `all:initial;position:absolute;left:${c.left + sx}px;top:${c.top + sy}px;display:block;white-space:pre;color:${cfg.orbColor};line-height:${c.height}px;` +
+        `font-family:${st.fontFamily};font-size:${st.fontSize};font-weight:${st.fontWeight};font-style:${st.fontStyle}`);
+      d.textContent = c.ch;
+      ink.appendChild(d);
     }
-    ink.querySelectorAll("img,svg,video,canvas,iframe,object,embed,input,textarea,select,script,style,link").forEach((e) => e.remove());
-    const ox = br.left + scrollX, oy = br.top + scrollY;
-    const clip = (x) => `path('${cys.map((cy) => `M${x - ox - D / 2} ${cy - oy}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("")}')`;
+    const clip = (x) => `path('${cys.map((cy) => `M${x - D / 2} ${cy}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("")}')`;
     ink.style.clipPath = clip(g.right);
     ink.animate([{ clipPath: clip(g.right), opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { clipPath: clip(g.left), opacity: 0 }], { duration: T * 1000, easing: "linear", fill: "both" });
     frag.appendChild(ink);
@@ -370,7 +394,7 @@
     return state();
   }
 
-  const state = () => ({ coverage, fs, lock: locked, orb: orbOn, ratio, measures });
+  const state = () => ({ coverage, fs, lock: locked, pick, orb: orbOn, ratio, measures });
 
   function onMessage(m) {
     if (!m) return;
@@ -382,6 +406,7 @@
     else if (m.type === "fullscreen") setFs(m.on == null ? !fs : m.on);
     else if (m.type === "orb") setOrb(m.on);
     else if (m.type === "lock") setLock(m.on == null ? !locked : m.on);
+    else if (m.type === "pick") setLock(m.on == null ? !pick : m.on, "pick");
     return Promise.resolve(state());
   }
 

@@ -19,9 +19,11 @@ const probe = (page, t) => page.evaluate((ms) => {
   return { cx: r.left + r.width / 2 + scrollX, cy: r.top + r.height / 2 + scrollY, d: r.width, dur: a.effect.getTiming().duration, kids: kids.length,
     orbs: orbs.map((e) => { const q = e.getBoundingClientRect(); return { cx: q.left + q.width / 2 + scrollX, cy: q.top + q.height / 2 + scrollY, d: q.width }; }),
     z: orb.style.zIndex, bg: cs.backgroundColor, img: cs.backgroundImage, radius: cs.borderRadius,
-    ink: ink && { color: getComputedStyle(ink).color, clip: getComputedStyle(ink).clipPath, z: ink.style.zIndex, anim: !!ia,
-      text: ink.textContent.replace(/\s/g, "").length, body: document.body.textContent.replace(/\s/g, "").length } };
+    ink: ink && { color: ink.firstChild && getComputedStyle(ink.firstChild).color, clip: getComputedStyle(ink).clipPath, z: ink.style.zIndex, anim: !!ia,
+      n: ink.children.length, body: document.body.textContent.replace(/\s/g, "").length,
+      ys: [...ink.children].map((e) => { const q = e.getBoundingClientRect(); return q.top + q.height / 2 + scrollY; }) } };
 }, t);
+const arcs = (clip) => [...clip.matchAll(/M\s*([-\d.]+)[, ]+([-\d.]+)/g)].map((m) => ({ left: +m[1], top: +m[2] }));
 // 見える隙間: 隠す窓（rects）の隣り合うもののあいだ。
 const gaps = (page) => page.evaluate(() => {
   const r = [...__lhmg.rects].sort((p, q) => p.y - q.y), g = [];
@@ -51,9 +53,8 @@ const browser = await firefox.launch();
   ok(pe.cx < p.cx && near((p.cx - pe.cx) / (p.dur / 1000), SPEED, SPEED * 0.05), "1 回の長さは、右端から左端までの距離 ÷ 速さ", { dur: p.dur, from: p.cx, to: pe.cx });
   const gw = await page.evaluate(() => [...document.querySelectorAll("p")][0].getBoundingClientRect());
   ok(near(p.cx, gw.right + 0, 40 + 20), "始点は文の右端", { x: p.cx, right: gw.right });
-  ok(p.kids === 2 && p.ink && p.ink.color === "rgb(255, 176, 0)" && p.ink.z === "2147483646" && p.ink.anim, "きらめきの写しが 1 つ、既定の色（赤っぽい黄色 #ffb000）で、マスクの窓の 1 つ下にあり、合成側のアニメーションで動く", p.ink);
-  ok(p.ink && p.ink.text === p.ink.body && p.ink.text > 100, "写しはページの文字をすべて含む", p.ink && [p.ink.text, p.ink.body]);
-  const arcs = (clip) => [...clip.matchAll(/M\s*([-\d.]+)[, ]+([-\d.]+)/g)].map((m) => ({ left: +m[1], top: +m[2] }));
+  ok(p.kids === 2 && p.ink && p.ink.color === "rgb(255, 176, 0)" && p.ink.z === "2147483646" && p.ink.anim, "きらめきの字の層が 1 つ、既定の色（赤っぽい黄色 #ffb000）で、マスクの窓の 1 つ下にあり、合成側のアニメーションで動く", p.ink && { ...p.ink, ys: undefined });
+  ok(p.ink && p.ink.n > 20 && p.ink.n < p.ink.body / 5 && p.ink.ys.every((y) => near(y, p.cy, p.d / 2 + 40)), "きらめきの字は、玉の通る帯の中の字だけ（ページ全体の写しではない）", p.ink && { n: p.ink.n, body: p.ink.body });
   const m = p.ink && arcs(p.ink.clip);
   ok(m && m.length === 1 && near(m[0].left + p.d / 2, p.cx, 1) && near(m[0].top, p.cy, 1), "きらめきは玉の円の中だけ（写しの切り抜きが玉と重なる）", { clip: p.ink && p.ink.clip, orb: [p.cx, p.cy, p.d] });
   const p3 = await probe(page, 200), m3 = p3.ink && arcs(p3.ink.clip);
@@ -178,6 +179,109 @@ const browser = await firefox.launch();
   await send(page, { type: "orb", on: true });
   const pc = await probe(page, 0);
   ok(pc.ink.color === "rgb(255, 64, 0)", "きらめきの色は設定で変えられる", pc.ink.color);
+  await ctx.close();
+}
+// 大きさの倍率
+{
+  const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330 });
+  await setCfg(page, { ...CFG, orbScale: 2 });
+  await send(page, { type: "orb", on: true });
+  const p = await probe(page, 0);
+  ok(p.orbs.length === 1 && near(p.d, (30 * 1.35 + 4) * 2, 1), "玉の大きさの倍率 2 なら、直径はふつうの 2 倍で、玉は 1 つ", { n: p.orbs.length, d: p.d });
+  const m = arcs(p.ink.clip);
+  ok(m.length === 1 && near(m[0].left + p.d / 2, p.cx, 1), "きらめきの円も同じ大きさ", p.ink.clip);
+  await send(page, { type: "orb", on: false });
+  await setCfg(page, { ...CFG, orbScale: 0.5 });
+  await send(page, { type: "orb", on: true });
+  await page.waitForTimeout((await probe(page, 0)).dur + 250);
+  const q = await probe(page, 0);
+  ok(q.orbs.length === 1 && near(q.d, (30 * 1.35 + 4) * 0.5, 1), "倍率 0.5 なら半分の大きさ。ふつうの隙間では 1 つのまま（2 つに分かれない）", { n: q.orbs.length, d: q.d });
+  await ctx.close();
+}
+{
+  const wide = `<!doctype html><meta charset=utf-8><style>body{margin:0;padding:20px 40px;font:20px/32px "Noto Sans CJK JP",sans-serif}p{margin:0 0 70px;width:640px}</style>${Array.from({ length: 12 }, (_, i) => `<p>${i}. ${para}</p>`).join("")}`;
+  const { ctx, page } = await openPage(browser, { html: wide, w: 1000, h: 600 });
+  await setCfg(page, { ...CFG, orbScale: 2.5 });
+  await send(page, { type: "orb", on: true });
+  let max = 0;
+  for (let i = 0; i < 8; i++) {
+    const pr = await probe(page, 0);
+    if (!pr) break;
+    max = Math.max(max, pr.orbs.length);
+    await page.waitForTimeout(pr.dur + 250);
+  }
+  ok(max === 1, "大きな玉（倍率 2.5）が広い隙間より大きければ、広い隙間でも玉は 1 つ", max);
+  await ctx.close();
+}
+// ブログのような複雑なページ（固定の見出し、横の目次、中央の本文、段ごとに違う字の大きさ）で、きらめきの字が元の字に重なる
+{
+  const { ctx, page } = await openPage(browser, { file: "blog.html", w: 1100, h: 700 });
+  await setCfg(page, { ...CFG, orbSpeed: 150 });
+  await send(page, { type: "set", coverage: "bottom" });
+  await send(page, { type: "pick", on: true });
+  await page.mouse.click(600, 300);
+  await page.waitForTimeout(150);
+  const r = await page.evaluate(() => {
+    const o = __lhmg.orbEl, ink = o.lastChild;
+    o.getAnimations({ subtree: true }).forEach((x) => x.pause());
+    const real = new Map(), range = document.createRange(), w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t; (t = w.nextNode()); ) for (let i = 0; i < t.nodeValue.length; i++) {
+      range.setStart(t, i); range.setEnd(t, i + 1);
+      const q = range.getClientRects()[0];
+      if (q) real.set(Math.round(q.left + scrollX) + "," + Math.round(q.top + scrollY), { ch: t.nodeValue[i], w: q.width, h: q.height });
+    }
+    let match = 0, size = 0;
+    const gl = [...ink.children];
+    for (const g of gl) {
+      const k = real.get(Math.round(parseFloat(g.style.left)) + "," + Math.round(parseFloat(g.style.top)));
+      range.selectNodeContents(g.firstChild);
+      const q = range.getClientRects()[0];
+      if (k && k.ch === g.textContent) match++;
+      if (k && q && Math.abs(q.width - k.w) < 0.6 && Math.abs(q.height - k.h) < 0.6) size++;
+    }
+    return { n: gl.length, match, size, x: gl.map((g) => parseFloat(g.style.left)) };
+  });
+  ok(r.n > 10 && r.match === r.n, "きらめきの字は、すべて、同じ位置にある元の字と同じ字", { n: r.n, match: r.match });
+  ok(r.size === r.n, "きらめきの字の大きさ（幅・高さ）も元の字と同じ（書体・大きさを写している）", { n: r.n, size: r.size });
+  ok(Math.min(...r.x) > 240, "本文をクリックしたので、横の目次の字は含まない", Math.min(...r.x));
+  await ctx.close();
+}
+// クリックで紫の玉モード
+{
+  const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330 });
+  await setCfg(page, CFG);
+  await page.evaluate(() => { window.__hits = 0; document.addEventListener("mousedown", () => __hits++); document.addEventListener("click", () => __hits++); });
+  let s = await send(page, { type: "pick" });
+  ok(s.pick && !s.lock && !s.orb && (s.coverage === "top" || s.coverage === "bottom"), "始めると上下モードになり、まだ玉は流れない", s);
+  const lines = await page.evaluate(() => {
+    const r = [...__lhmg.rects].sort((p, q) => p.y - q.y);
+    return [...document.querySelectorAll("p")].slice(0, 2).flatMap((p) => [...p.getClientRects()].length ? [...(() => { const g = document.createRange(); g.selectNodeContents(p.firstChild); return g.getClientRects(); })()].map((q) => ({ top: q.top + scrollY, bottom: q.bottom + scrollY })) : []);
+  });
+  const L3 = lines[3], L4 = lines[4];
+  await page.mouse.click(300, L3.top + (L3.bottom - L3.top) * 0.25);
+  let p = await probe(page, 0);
+  ok(p && near(p.cy, L3.top + (L3.bottom - L3.top) * 0.25, 2), "行の上半分をクリックすると、その行の上半分から流れる", { cy: p && p.cy, line: L3 });
+  ok(await page.evaluate(() => __hits === 0), "クリックはページに届かない");
+  await page.mouse.click(300, L3.top + (L3.bottom - L3.top) * 0.8);
+  p = await probe(page, 0);
+  const gy = (L3.top + (L3.bottom - L3.top) * 0.5 + L4.top + (L4.bottom - L4.top) * 0.5) / 2;
+  ok(p && near(p.cy, gy, 2), "行の下半分をクリックすると、その行と次の行の隙間から（もう一度クリックすると、その場所から始め直す）", { cy: p && p.cy, gap: gy });
+  const y0 = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 200); await page.waitForTimeout(400);
+  ok(await page.evaluate((y) => scrollY > y, y0), "ホイールのスクロールは通る");
+  await page.waitForTimeout(p.dur + 300);
+  s = await st(page);
+  ok(s.orb && s.pick, "1 回流れ終わると、ふつうの紫の玉と同じく下の隙間へ続く", s);
+  await page.keyboard.press("Escape");
+  s = await st(page);
+  ok(!s.pick && !s.orb && s.coverage === "off" && await page.evaluate(() => !__lhmg.orbEl), "Esc で終わり、玉も止まり、マスクもオフ", s);
+  s = await send(page, { type: "pick", on: true });
+  s = await send(page, { type: "lock", on: true });
+  ok(s.lock && !s.pick, "クリック入れ替えモードを始めると、クリックで紫の玉モードは終わる", s);
+  s = await send(page, { type: "pick", on: true });
+  ok(s.pick && !s.lock, "逆も同じ", s);
+  s = await send(page, { type: "set", coverage: "full" });
+  ok(!s.pick && s.coverage === "full", "全行モードにすると自動で終わる", s);
   await ctx.close();
 }
 await browser.close();
