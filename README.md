@@ -100,7 +100,7 @@ node tests/popup.mjs      # 設定の画面、反転ボタン、ロック、単�
 node tests/help.mjs       # ヘルプのページ（6）
 node tests/punct.mjs      # 句点を目立たせる試験機能（32。組み合わせを含む。画面写真と並べた画像も作る）
 node tests/eng.mjs         # 英文の境目（13）
-node tests/orb.mjs        # 紫の玉（38。位置・速さ・色反転・交替・終わり方・止まり方）
+node tests/orb.mjs        # 紫の玉（38。位置・速さ・大きさ・きらめきの色・交替・終わり方・止まり方）
 node tests/orb-perf.mjs   # 紫の玉の負荷の計測（合否なし）
 node tests/orb-shots.mjs  # 紫の玉の画面写真（途中で止めて撮る）
 node tests/lock.mjs       # クリック入れ替えモードと単色モード（30）
