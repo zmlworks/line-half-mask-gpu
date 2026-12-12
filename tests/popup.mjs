@@ -34,9 +34,10 @@ await page.keyboard.press("ArrowRight");
 ok((await page.evaluate(() => __cmds.at(-1))).coverage === "full", "矢印キー（右）で「オン」になる");
 await page.keyboard.press("ArrowUp");
 ok((await page.evaluate(() => __cmds.at(-1))).coverage === "top", "矢印キー（上）で「上半分」になる");
-ok(await page.isDisabled("#ca"), "白黒のあいだは色の欄が使えない");
+ok(await page.isDisabled("#caR") && await page.isDisabled("#cbB"), "白黒のあいだは縞の色（RGB）の欄が使えない");
+ok(await page.locator('input[type="color"]').count() === 0, "色を選ぶ部品（input type=color）は使わない（RGB の数字で入れる）");
 await page.check("#mode");
-ok(await page.isEnabled("#ca"), "二色にすると色の欄が使える");
+ok(await page.isEnabled("#caR") && await page.isEnabled("#cbB"), "二色にすると縞の色（RGB）の欄が使える");
 await page.fill("#ratio", "75"); await page.dispatchEvent("#ratio", "change");
 await page.fill("#wa", "12"); await page.dispatchEvent("#wa", "change");
 await page.fill("#wb", "9999"); await page.dispatchEvent("#wb", "change");
@@ -100,10 +101,10 @@ await page.click("#pick");
 ok(await page.textContent("#pick") === "クリックで紫の玉モード" && !(await page.evaluate(() => __closed)), "もう一度押すと終了（閉じない）");
 
 // 単色モード
-ok(await page.isDisabled("#sc") && (await page.inputValue("#sc")) === "#000000", "単色モードは最初はオフで、色は黒");
+ok(await page.isDisabled("#scR") && (await page.inputValue("#scR")) === "0" && (await page.inputValue("#scG")) === "0" && (await page.inputValue("#scB")) === "0", "単色モードは最初はオフで、色は黒（R 0 G 0 B 0）");
 await page.check("#solid");
-ok(await page.isEnabled("#sc"), "単色モードをオンにすると色の欄が使える");
-await page.fill("#sc", "#112233"); await page.dispatchEvent("#sc", "change");
+ok(await page.isEnabled("#scR"), "単色モードをオンにすると色の欄が使える");
+await page.fill("#scR", "17"); await page.dispatchEvent("#scR", "change"); await page.fill("#scG", "34"); await page.dispatchEvent("#scG", "change"); await page.fill("#scB", "51"); await page.dispatchEvent("#scB", "change");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.solid === true && last.sc === "#112233" && !("alpha" in last), "単色モードと色が保存される（濃さは保存しない）", last);
 await page.uncheck("#solid");
@@ -148,11 +149,20 @@ ok(last.orbScale === 3, "玉の大きさは 0.5〜3 倍に丸める", last.orbSc
 await page.fill("#orbScale", "1"); await page.dispatchEvent("#orbScale", "change");
 
 // きらめきの色
-ok((await page.inputValue("#orbColor")) === "#ffb000", "きらめきの色の既定は赤っぽい黄色（#ffb000）");
-await page.fill("#orbColor", "#ff4000"); await page.dispatchEvent("#orbColor", "change");
+const rgb = async (k) => [(await page.inputValue("#" + k + "R")), (await page.inputValue("#" + k + "G")), (await page.inputValue("#" + k + "B"))].join(",");
+ok((await rgb("orbColor")) === "255,176,0", "きらめきの色の既定は赤っぽい黄色（R 255 G 176 B 0 = #ffb000）", await rgb("orbColor"));
+await page.fill("#orbColorB", "64"); await page.dispatchEvent("#orbColorB", "change");
 last = await page.evaluate(() => __saved.at(-1));
-ok(last.orbColor === "#ff4000", "きらめきの色が保存される", last.orbColor);
-await page.fill("#orbColor", "#ffb000"); await page.dispatchEvent("#orbColor", "change");
+ok(last.orbColor === "#ffb040", "きらめきの色の B を変えると、すぐに #rrggbb で保存される", last.orbColor);
+await page.fill("#orbColorR", "999"); await page.dispatchEvent("#orbColorR", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbColor === "#ffb040" && (await page.inputValue("#orbColorR")) === "255", "RGB は 0〜255 に丸める", [last.orbColor, await page.inputValue("#orbColorR")]);
+await page.fill("#orbColorG", "4"); await page.dispatchEvent("#orbColorG", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbColor === "#ff0440", "1 桁の値も 2 桁の 16 進になる（G 4 → 04）", last.orbColor);
+await page.fill("#orbColorR", "255"); await page.dispatchEvent("#orbColorR", "change");
+await page.fill("#orbColorG", "176"); await page.dispatchEvent("#orbColorG", "change");
+await page.fill("#orbColorB", "0"); await page.dispatchEvent("#orbColorB", "change");
 
 // Gesturefy 用のコピーは別ページ
 ok(await page.locator("button[data-copy]").count() === 0 && !text.includes("アドオン ID") && !text.includes("Alt+Shift"), "ポップアップにコピーボタンもショートカットの説明も無い（ヘルプへ移した）");

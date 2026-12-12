@@ -414,6 +414,7 @@
     const was = JSON.stringify(cfg), r = ratio;
     cfg = E.normalize(v);
     ratio = Math.max(50, Math.min(90, Math.round(Number(v && v.ratio)) || 50));
+    if (orbEl) orbEl.lastChild.querySelectorAll("div").forEach((d) => d.style.setProperty("color", cfg.orbColor, "important"));   // 走っている玉のきらめきも、その場で色を変える
     if (host && was !== JSON.stringify(cfg)) startPlate();
     else if (host && r !== ratio) measure();
   }

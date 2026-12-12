@@ -1,5 +1,6 @@
 // 紫の玉（隙間を右から左へ流れ、玉の下の字は色が反転し、1 回ごとに上下を交替する）の確認（Playwright の Firefox）。使い方: node tests/orb.mjs
-import { firefox, openPage, send, setCfg } from "./lib.mjs";
+import path from "path";
+import { firefox, openPage, send, setCfg, root } from "./lib.mjs";
 
 let n = 0, fails = 0;
 const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " : "FAIL"}  ${msg}${info === undefined ? "" : "  " + JSON.stringify(info).slice(0, 300)}`); };
@@ -282,6 +283,28 @@ const browser = await firefox.launch();
   ok(s.pick && !s.lock, "逆も同じ", s);
   s = await send(page, { type: "set", coverage: "full" });
   ok(!s.pick && s.coverage === "full", "全行モードにすると自動で終わる", s);
+  await ctx.close();
+}
+// きらめきの色の RGB の入力（ポップアップ）→ storage → 走っているきらめきの字、の流れ。stub の storage はページごとなので、ポップアップが保存した値を、そのまま content のページの storage に入れる。
+{
+  const { stub } = await import("./lib.mjs");
+  const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330 });
+  const pop = await ctx.newPage();
+  await pop.addInitScript(stub);
+  await pop.goto("file://" + path.join(root, "src/popup.html"));
+  await pop.waitForTimeout(300);
+  await setCfg(page, CFG);
+  await send(page, { type: "orb", on: true });
+  const before = await probe(page, 0);
+  await pop.fill("#orbColorR", "0"); await pop.dispatchEvent("#orbColorR", "change");
+  await pop.fill("#orbColorG", "64"); await pop.dispatchEvent("#orbColorG", "change");
+  await pop.fill("#orbColorB", "255"); await pop.dispatchEvent("#orbColorB", "change");
+  const saved = await pop.evaluate(() => browser.storage.local.get("lhmg").then((r) => r.lhmg));
+  ok(saved && saved.orbColor === "#0040ff", "ポップアップの RGB（R 0 G 64 B 255）が #0040ff として storage に保存される", saved && saved.orbColor);
+  await page.evaluate((v) => browser.storage.local.set({ lhmg: v }), saved);
+  await page.waitForTimeout(200);
+  const after = await probe(page, 0);
+  ok((await st(page)).orb && after.ink.color === "rgb(0, 64, 255)" && before.ink.color === "rgb(255, 176, 0)", "走っている玉のきらめきの色が、保存の変更でその場で変わる（次の回を待たない）", { before: before.ink.color, after: after && after.ink.color });
   await ctx.close();
 }
 await browser.close();

@@ -1,7 +1,7 @@
 // 設定の画面。縞の設定は storage に保存し、開いているタブへすぐ反映する。マスクの操作はいまのタブだけ（background 経由）。
 const api = globalThis.browser || globalThis.chrome;
 const E = StripeWanderEngine, $ = (id) => document.getElementById(id);
-const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng"], COL = ["ca", "cb", "sc", "orbColor"];
+const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng"], COL = ["ca", "cb", "sc", "orbColor"], RGB = ["R", "G", "B"];
 const INV = { full: "off", off: "full", top: "bottom", bottom: "top" }, NAME = { off: "オフ", full: "オン（全行）", top: "上半分から交互", bottom: "下半分から交互" };
 let cfg = Object.assign(E.defaults(), { ratio: 50 }), cur = null;
 
@@ -27,9 +27,10 @@ function show() {
   $("mode").checked = cfg.mode === 1;
   NUM.forEach((k) => { $(k).value = cfg[k]; });
   CHK.forEach((k) => { $(k).checked = cfg[k]; });
-  COL.forEach((k) => { $(k).value = cfg[k]; });
-  $("ca").disabled = $("cb").disabled = !cfg.mode;
-  $("sc").disabled = !cfg.solid;
+  COL.forEach((k) => {
+    const v = parseInt(cfg[k].slice(1), 16);
+    RGB.forEach((c, i) => { $(k + c).value = (v >> (16 - 8 * i)) & 255; $(k + c).disabled = k === "sc" ? !cfg.solid : k === "orbColor" ? false : !cfg.mode; });
+  });
   $("ratio").value = cfg.ratio;
   $("rotSpeed").disabled = !cfg.rot;
   $("engRatio").value = cfg.engRatio;
@@ -57,7 +58,11 @@ $("full").onclick = () => ask({ type: "fullscreen" }).then((s) => { showState(s)
 $("mode").onchange = () => { cfg.mode = $("mode").checked ? 1 : 0; save(); };
 NUM.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
 CHK.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).checked; save(); }; });
-COL.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
+COL.forEach((k) => RGB.forEach((c) => { $(k + c).onchange = () => {
+  const n = RGB.map((d) => Math.max(0, Math.min(255, Math.round(Number($(k + d).value) || 0))));
+  cfg[k] = "#" + n.map((x) => x.toString(16).padStart(2, "0")).join("");
+  save();
+}; }));
 $("engRatio").onchange = () => { cfg.engRatio = $("engRatio").value; save(); };
 $("ratio").onchange = () => { cfg.ratio = $("ratio").value; save(); };
 api.storage.local.get("lhmg").then((r) => { cfg = Object.assign(E.normalize(r.lhmg), { ratio: clampRatio(r.lhmg && r.lhmg.ratio) }); show(); });
