@@ -1,7 +1,7 @@
 // 設定の画面。縞の設定は storage に保存し、開いているタブへすぐ反映する。マスクの操作はいまのタブだけ（background 経由）。
 const api = globalThis.browser || globalThis.chrome;
 const E = StripeWanderEngine, $ = (id) => document.getElementById(id);
-const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng"], COL = ["ca", "cb", "sc"];
+const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng"], COL = ["ca", "cb", "sc", "orbColor"];
 const INV = { full: "off", off: "full", top: "bottom", bottom: "top" }, NAME = { off: "オフ", full: "オン（全行）", top: "上半分から交互", bottom: "下半分から交互" };
 let cfg = Object.assign(E.defaults(), { ratio: 50 }), cur = null;
 

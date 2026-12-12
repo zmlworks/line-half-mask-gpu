@@ -288,13 +288,14 @@
     nextPass(true);
   }
 
-  const boxOf = (ls) => ls && { top: Math.min(...ls.map((l) => l.top)), bottom: Math.max(...ls.map((l) => l.bottom)), left: Math.min(...ls.map((l) => l.left)), right: Math.max(...ls.map((l) => l.right)) };
+  const boxOf = (ls) => ls && { h: ls.reduce((m, l) => m + l.bottom - l.top, 0) / ls.length, top: Math.min(...ls.map((l) => l.top)), bottom: Math.max(...ls.map((l) => l.bottom)), left: Math.min(...ls.map((l) => l.left)), right: Math.max(...ls.map((l) => l.right)) };
 
   // 次の隙間を探して 1 回流す。first: 最初は、画面の一番上の行の上半分（その行のすぐ上の隙間）から。以降は、1 行ずつ下の隙間へ（必要なら入れ替えてから）。
   function nextPass(first) {
     if (!orbOn || !span || !span.lines) return stopOrb(true);
     const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100, rows = new Map();
     for (const l of span.lines) { if (!rows.has(l.row)) rows.set(l.row, []); rows.get(l.row).push(l); }
+    const hs = [...rows.values()].map((ls) => boxOf(ls).h).sort((p, q) => p - q), lh = hs[hs.length >> 1];   // ふつうの行の高さ（中央値）
     for (const r of [...rows.keys()].sort((p, q) => p - q)) {
       if (r < orbRow) continue;
       const a = boxOf(rows.get(r));
@@ -302,44 +303,54 @@
         if (a.bottom <= sy || a.top >= sy + H) continue;                         // 画面の一番上の行を探す
         if (hidesTop(r)) setCoverage(coverage === "top" ? "bottom" : "top");     // その行の上半分が見えるように
         const yB = a.top + (a.bottom - a.top) * (1 - frac);
-        return runPass(r - 1, a, a, { yA: a.top, yB, cy: (a.top + yB) / 2, left: Math.max(a.left, sx), right: Math.min(a.right, sx + W) });
+        return runPass(r - 1, lh, { yA: a.top, yB, cy: (a.top + yB) / 2, left: Math.max(a.left, sx), right: Math.min(a.right, sx + W) });
       }
       const b = boxOf(rows.get(r + 1));
       if (!b || b.top <= a.top + (a.bottom - a.top) / 2) continue;              // 次の行が真下にない（段の終わりなど）
       const yA = a.top + (a.bottom - a.top) * frac, yB = b.top + (b.bottom - b.top) * (1 - frac), cy = (yA + yB) / 2;
       if (cy < sy || cy > sy + H) continue;
       if (!hidesTop(r)) setCoverage(coverage === "top" ? "bottom" : "top");
-      return runPass(r, a, b, { yA, yB, cy, left: Math.max(Math.min(a.left, b.left), sx), right: Math.min(Math.max(a.right, b.right), sx + W) });
+      return runPass(r, lh, { yA, yB, cy, left: Math.max(Math.min(a.left, b.left), sx), right: Math.min(Math.max(a.right, b.right), sx + W) });
     }
     stopOrb(true);
   }
 
-  function runPass(r, a, b, g) {
-    const speed = Math.max(1, cfg.orbSpeed / dpr()), h0 = a.bottom - a.top, h1 = b.bottom - b.top;
-    const D = Math.min((g.yB - g.yA) * 1.35 + 4, 2.5 * Math.max(h0, h1)), T = Math.max(0.3, (g.right - g.left) / speed);
-    const orb = document.createElement("div");
-    orb.style.cssText = `all:initial;position:absolute;left:0;top:${g.cy - D / 2}px;width:${D}px;height:${D}px;display:block;border-radius:50%;z-index:${Z - 1};will-change:transform;` +
-      "background:rgba(120,45,200,.5)";
-    // 色反転（きらめき）: ページの文字の写しを白にして差の合成（mix-blend-mode: difference）で重ね、玉の円で切り抜く。字幕反転アドオンと同じ差の合成。
-    // 祖先に z-index や clip-path があると差の合成がページに届かないので、玉と写しはそれぞれ重ね順を持ち、台（orbEl）には z-index を付けない。
-    // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉の紫も反転した字も出ない（要素自身の z-index は差の合成を妨げない）。
+  function runPass(r, lh, g) {
+    const speed = Math.max(1, cfg.orbSpeed / dpr());
+    // 大きさは隙間によらず、画面の中のふつうの行の高さ（中央値）から決める（前と同じ、ふつうの隙間での大きさ）。
+    const D = lh * 1.35 + 4, T = Math.max(0.3, (g.right - g.left) / speed);
+    // 玉の中心の高さ。広い隙間（見える高さが玉の直径より大きい）では、ふつうの大きさの玉を 2 つ縦に並べて一緒に動かす。
+    // 将来、広い隙間を 2 回に分けて流すときは、この並びを 1 回ずつ使えばよい。
+    const gap = g.yB - g.yA, cys = gap > D ? [g.yA + D / 2, g.yB - D / 2] : [g.cy];
+    const frag = document.createDocumentFragment();
+    for (const cy of cys) {
+      const orb = document.createElement("div");
+      orb.style.cssText = `all:initial;position:absolute;left:0;top:${cy - D / 2}px;width:${D}px;height:${D}px;display:block;border-radius:50%;z-index:${Z - 1};will-change:transform;` +
+        "background:rgba(120,45,200,.5)";
+      orb.animate([{ transform: `translateX(${g.right - D / 2}px)`, opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { transform: `translateX(${g.left - D / 2}px)`, opacity: 0 }],
+        { duration: T * 1000, easing: "linear", fill: "both" });
+      frag.appendChild(orb);
+    }
+    // きらめき: ページの文字の写しを、きらめきの色にして重ね、玉の円で切り抜く。玉より上（マスクの窓より下）なので、色はそのまま出る。
+    // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉の紫もきらめきの字も出ない。
     const ink = document.createElement("div"), bs = getComputedStyle(document.body), br = document.body.getBoundingClientRect();
     ink.append(...[...document.body.cloneNode(true).childNodes].filter((n) => !(n.nodeType === 1 && own(n))));
     ink.style.cssText = `all:initial;position:absolute;left:${br.left + scrollX}px;top:${br.top + scrollY}px;width:${br.width}px;box-sizing:border-box;display:block;` +
       `padding:${bs.paddingTop} ${bs.paddingRight} ${bs.paddingBottom} ${bs.paddingLeft};border-style:solid;border-color:transparent;border-width:${bs.borderTopWidth} ${bs.borderRightWidth} ${bs.borderBottomWidth} ${bs.borderLeftWidth};` +
       `font:${bs.fontStyle} ${bs.fontWeight} ${bs.fontSize}/${bs.lineHeight} ${bs.fontFamily};letter-spacing:${bs.letterSpacing};word-spacing:${bs.wordSpacing};text-align:${bs.textAlign};direction:${bs.direction};` +
-      `pointer-events:none;z-index:${Z - 1};mix-blend-mode:difference;color:#fff`;
+      `pointer-events:none;z-index:${Z - 1};color:${cfg.orbColor}`;
     for (const e of ink.querySelectorAll("*")) {
-      e.style.setProperty("color", "#fff", "important"); e.style.setProperty("-webkit-text-fill-color", "#fff", "important");
+      e.style.setProperty("color", cfg.orbColor, "important"); e.style.setProperty("-webkit-text-fill-color", cfg.orbColor, "important");
       e.style.setProperty("background", "transparent", "important"); e.style.setProperty("text-shadow", "none", "important");
       e.style.setProperty("box-shadow", "none", "important"); e.style.setProperty("mix-blend-mode", "normal", "important");
     }
     ink.querySelectorAll("img,svg,video,canvas,iframe,object,embed,input,textarea,select,script,style,link").forEach((e) => e.remove());
-    const ox = br.left + scrollX, oy = br.top + scrollY, clip = (x) => `circle(${D / 2}px at ${x - ox}px ${g.cy - oy}px)`;
-    const fade = [{ opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { opacity: 0 }], timing = { duration: T * 1000, easing: "linear", fill: "both" };
-    orb.animate([{ transform: `translateX(${g.right - D / 2}px)`, opacity: 0 }, { ...fade[1] }, { ...fade[2] }, { transform: `translateX(${g.left - D / 2}px)`, opacity: 0 }], timing);
-    ink.animate([{ clipPath: clip(g.right), opacity: 0 }, { ...fade[1] }, { ...fade[2] }, { clipPath: clip(g.left), opacity: 0 }], timing);
-    orbEl.replaceChildren(orb, ink);
+    const ox = br.left + scrollX, oy = br.top + scrollY;
+    const clip = (x) => `path('${cys.map((cy) => `M${x - ox - D / 2} ${cy - oy}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("")}')`;
+    ink.style.clipPath = clip(g.right);
+    ink.animate([{ clipPath: clip(g.right), opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { clipPath: clip(g.left), opacity: 0 }], { duration: T * 1000, easing: "linear", fill: "both" });
+    frag.appendChild(ink);
+    orbEl.replaceChildren(frag);
     orbTimer = setTimeout(() => {
       orbRow = r + 1;
       setCoverage(coverage === "top" ? "bottom" : "top");      // 交替: 次の隙間は 1 行下

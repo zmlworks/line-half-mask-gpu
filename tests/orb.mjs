@@ -13,13 +13,13 @@ const st = (page) => send(page, { type: "get" });
 const probe = (page, t) => page.evaluate((ms) => {
   const o = __lhmg.orbEl;
   if (!o) return null;
-  const kids = [...o.children], orb = kids[0], ink = kids[1], a = orb.getAnimations()[0], ia = ink && ink.getAnimations()[0];
-  a.pause(); a.currentTime = ms;
-  if (ia) { ia.pause(); ia.currentTime = ms; }
+  const kids = [...o.children], ink = kids.at(-1), orbs = kids.slice(0, -1), orb = orbs[0], a = orb.getAnimations()[0], ia = ink && ink.getAnimations()[0];
+  o.getAnimations({ subtree: true }).forEach((x) => { x.pause(); x.currentTime = ms; });
   const r = orb.getBoundingClientRect(), cs = getComputedStyle(orb);
   return { cx: r.left + r.width / 2 + scrollX, cy: r.top + r.height / 2 + scrollY, d: r.width, dur: a.effect.getTiming().duration, kids: kids.length,
+    orbs: orbs.map((e) => { const q = e.getBoundingClientRect(); return { cx: q.left + q.width / 2 + scrollX, cy: q.top + q.height / 2 + scrollY, d: q.width }; }),
     z: orb.style.zIndex, bg: cs.backgroundColor, img: cs.backgroundImage, radius: cs.borderRadius,
-    ink: ink && { blend: getComputedStyle(ink).mixBlendMode, clip: getComputedStyle(ink).clipPath, z: ink.style.zIndex, anim: !!ia,
+    ink: ink && { color: getComputedStyle(ink).color, clip: getComputedStyle(ink).clipPath, z: ink.style.zIndex, anim: !!ia,
       text: ink.textContent.replace(/\s/g, "").length, body: document.body.textContent.replace(/\s/g, "").length } };
 }, t);
 // 見える隙間: 隠す窓（rects）の隣り合うもののあいだ。
@@ -45,18 +45,19 @@ const browser = await firefox.launch();
   const top0 = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const q = r.getClientRects()[0]; return { top: q.top, h: q.height }; });
   ok(near(p.cy, top0.top + top0.h * 0.25, 2), "最初の玉は、画面の一番上の行の上半分の中心を通る", { orb: p.cy, line: top0 });
   ok(!near(p.cy, g.cy, 2) && p.cy < g.cy, "最初の玉は、行と行のあいだの最初の見える隙間より上", { orb: p.cy, gap: g.cy });
-  ok(p.d >= top0.h * 0.5 && p.d <= 2.5 * 32, "玉は上半分を覆い、マスクに少し重なる大きさ", { d: p.d });
+  ok(near(p.d, top0.h * 1.35 + 4, 1) && p.d > top0.h, "最初の玉も、ふつうの大きさ（行の高さから決まる。小さくならない）", { d: p.d, h: top0.h });
   const p1 = await probe(page, 100), p2 = await probe(page, 250), pe = await probe(page, p.dur);
   ok(near((p1.cx - p2.cx) / 0.15, SPEED, SPEED * 0.1) && near(p1.cy, p.cy, 0.5), "右から左へ、設定の速さ（px/秒）で水平に動く", { v: (p1.cx - p2.cx) / 0.15 });
   ok(pe.cx < p.cx && near((p.cx - pe.cx) / (p.dur / 1000), SPEED, SPEED * 0.05), "1 回の長さは、右端から左端までの距離 ÷ 速さ", { dur: p.dur, from: p.cx, to: pe.cx });
   const gw = await page.evaluate(() => [...document.querySelectorAll("p")][0].getBoundingClientRect());
   ok(near(p.cx, gw.right + 0, 40 + 20), "始点は文の右端", { x: p.cx, right: gw.right });
-  ok(p.kids === 2 && p.ink && p.ink.blend === "difference" && p.ink.z === "2147483646" && p.ink.anim, "色反転の写しが 1 つ、差の合成（difference）でマスクの窓の 1 つ下にあり、合成側のアニメーションで動く", p.ink);
+  ok(p.kids === 2 && p.ink && p.ink.color === "rgb(255, 176, 0)" && p.ink.z === "2147483646" && p.ink.anim, "きらめきの写しが 1 つ、既定の色（赤っぽい黄色 #ffb000）で、マスクの窓の 1 つ下にあり、合成側のアニメーションで動く", p.ink);
   ok(p.ink && p.ink.text === p.ink.body && p.ink.text > 100, "写しはページの文字をすべて含む", p.ink && [p.ink.text, p.ink.body]);
-  const m = p.ink && /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/.exec(p.ink.clip);
-  ok(m && near(+m[1], p.d / 2, 0.6) && near(+m[2], p.cx, 1) && near(+m[3], p.cy, 1), "反転は玉の円の中だけ（写しの切り抜きが玉と重なる）", { clip: p.ink && p.ink.clip, orb: [p.cx, p.cy, p.d] });
-  const p3 = await probe(page, 200), m3 = /at ([\d.]+)px/.exec(p3.ink.clip);
-  ok(m3 && near(+m3[1], p3.cx, 1), "反転の円は玉と一緒に動く", { clip: m3 && +m3[1], orb: p3.cx });
+  const arcs = (clip) => [...clip.matchAll(/M\s*([-\d.]+)[, ]+([-\d.]+)/g)].map((m) => ({ left: +m[1], top: +m[2] }));
+  const m = p.ink && arcs(p.ink.clip);
+  ok(m && m.length === 1 && near(m[0].left + p.d / 2, p.cx, 1) && near(m[0].top, p.cy, 1), "きらめきは玉の円の中だけ（写しの切り抜きが玉と重なる）", { clip: p.ink && p.ink.clip, orb: [p.cx, p.cy, p.d] });
+  const p3 = await probe(page, 200), m3 = p3.ink && arcs(p3.ink.clip);
+  ok(m3 && near(m3[0].left + p3.d / 2, p3.cx, 1), "きらめきの円は玉と一緒に動く", { clip: m3, orb: p3.cx });
   const hostKids = await page.evaluate(() => [...document.documentElement.children].filter((e) => e !== __lhmg.orbEl && __lhmg.orbEl.contains(e)).length);
   ok(hostKids === 0, "玉の台は文書の直下に 1 つだけ");
 
@@ -149,6 +150,34 @@ const browser = await firefox.launch();
   await send(page, { type: "orb", on: true });
   const p1 = await probe(page, 100), p2 = await probe(page, 250);
   ok(near((p1.cx - p2.cx) / 0.15, SPEED / 1.5, SPEED / 1.5 * 0.1), "拡大率（dpr）が 1.5 なら、画面の見かけの速さは 設定 ÷ 1.5（設定は実ピクセル毎秒）", { v: (p1.cx - p2.cx) / 0.15 });
+  await ctx.close();
+}
+// 広い隙間（段落のあいだ）と、きらめきの色
+{
+  const wide = `<!doctype html><meta charset=utf-8><style>body{margin:0;padding:20px 40px;font:20px/32px "Noto Sans CJK JP",sans-serif}p{margin:0 0 70px;width:640px}</style>${Array.from({ length: 12 }, (_, i) => `<p>${i}. ${para}</p>`).join("")}`;
+  const { ctx, page } = await openPage(browser, { html: wide, w: 1000, h: 600 });
+  await setCfg(page, CFG);
+  await send(page, { type: "orb", on: true });
+  const first = await probe(page, 0);
+  ok(first.orbs.length === 1 && near(first.d, 30 * 1.35 + 4, 1), "広い段落のあいだでも、最初の玉（一番上の行の上半分）はふつうの大きさ 1 つ", { n: first.orbs.length, d: first.d });
+  let two = null;
+  for (let i = 0; i < 12 && !two; i++) {
+    await page.waitForTimeout(first.dur + 250);
+    const pr = await probe(page, 0);
+    if (pr && pr.orbs.length === 2) two = pr;
+    if (!(await st(page)).orb) break;
+  }
+  ok(two && two.orbs.every((o) => near(o.d, first.d, 0.5)), "広い隙間では、ふつうの大きさの玉が 2 つ縦に並ぶ", two && two.orbs);
+  ok(two && two.orbs[1].cy > two.orbs[0].cy && near(two.orbs[0].cx, two.orbs[1].cx, 0.5), "2 つの玉は上下に並び、横の位置は同じ", two && two.orbs);
+  const t2 = two && await probe(page, 200);
+  ok(t2 && near(t2.orbs[0].cx, t2.orbs[1].cx, 0.5) && t2.orbs[0].cx < two.orbs[0].cx, "2 つの玉は一緒に左へ動く", t2 && t2.orbs);
+  const arcs2 = two && [...two.ink.clip.matchAll(/M\s*([-\d.]+)[, ]+([-\d.]+)/g)];
+  ok(arcs2 && arcs2.length === 2, "きらめきの切り抜きも 2 つの円", two && two.ink.clip);
+  await send(page, { type: "orb", on: false });
+  await setCfg(page, { ...CFG, orbColor: "#ff4000" });
+  await send(page, { type: "orb", on: true });
+  const pc = await probe(page, 0);
+  ok(pc.ink.color === "rgb(255, 64, 0)", "きらめきの色は設定で変えられる", pc.ink.color);
   await ctx.close();
 }
 await browser.close();

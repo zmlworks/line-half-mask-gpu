@@ -127,6 +127,13 @@ last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbSpeed === 5000, "速さが保存される（20〜5000 に丸める）", last.orbSpeed);
 await page.fill("#orbSpeed", "500"); await page.dispatchEvent("#orbSpeed", "change");
 
+// きらめきの色
+ok((await page.inputValue("#orbColor")) === "#ffb000", "きらめきの色の既定は赤っぽい黄色（#ffb000）");
+await page.fill("#orbColor", "#ff4000"); await page.dispatchEvent("#orbColor", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbColor === "#ff4000", "きらめきの色が保存される", last.orbColor);
+await page.fill("#orbColor", "#ffb000"); await page.dispatchEvent("#orbColor", "change");
+
 // Gesturefy 用のコピーは別ページ
 ok(await page.locator("button[data-copy]").count() === 0 && !text.includes("アドオン ID") && !text.includes("Alt+Shift"), "ポップアップにコピーボタンもショートカットの説明も無い（ヘルプへ移した）");
 ok((await page.textContent("#help")).startsWith("ヘルプ"), "ヘルプへのリンクがある");
