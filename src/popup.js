@@ -1,7 +1,7 @@
 // 設定の画面。縞の設定は storage に保存し、開いているタブへすぐ反映する。マスクの操作はいまのタブだけ（background 経由）。
 const api = globalThis.browser || globalThis.chrome;
 const E = StripeWanderEngine, $ = (id) => document.getElementById(id);
-const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng"], COL = ["ca", "cb", "sc", "orbColor"], RGB = ["R", "G", "B"];
+const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale", "orbPause"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng"], COL = ["ca", "cb", "sc", "orbColor"], RGB = ["R", "G", "B"];
 const INV = { full: "off", off: "full", top: "bottom", bottom: "top" }, NAME = { off: "オフ", full: "オン（全行）", top: "上半分から交互", bottom: "下半分から交互" };
 let cfg = Object.assign(E.defaults(), { ratio: 50 }), cur = null;
 
@@ -16,11 +16,9 @@ function showState(s) {
     b.disabled = !s;
   });
   $("full").disabled = $("lock").disabled = $("pick").disabled = $("inv").disabled = !s;
-  $("orb").disabled = !s;
-  $("orb").checked = !!(s && s.orb);
   $("lock").textContent = s && s.lock ? "クリック入れ替えを終える" : "クリック入れ替えモード";
-  $("pick").textContent = s && s.pick ? "クリックで紫の玉を終える" : "クリックで紫の玉モード";
-  $("status").textContent = s ? "いまのタブ: " + NAME[s.coverage] + (s.fs ? "（全画面）" : "") + (s.lock ? "（クリックで入れ替え）" : "") + (s.pick ? "（クリックで紫の玉）" : "") : "このページでは使えません（Firefox の内部のページなど）。";
+  $("pick").textContent = s && s.pick ? "クリックで色反転の玉を終える" : "クリックで色反転の玉モード";
+  $("status").textContent = s ? "いまのタブ: " + NAME[s.coverage] + (s.fs ? "（全画面）" : "") + (s.lock ? "（クリックで入れ替え）" : "") + (s.pick ? "（クリックで色反転の玉）" : "") : "このページでは使えません（Firefox の内部のページなど）。";
 }
 
 function show() {
@@ -33,6 +31,7 @@ function show() {
   });
   $("ratio").value = cfg.ratio;
   $("rotSpeed").disabled = !cfg.rot;
+  $("orbDir").value = cfg.orbDir;
   $("engRatio").value = cfg.engRatio;
   $("engRatio").disabled = !cfg.eng;
 }
@@ -53,7 +52,7 @@ document.onkeydown = (e) => {
 $("lock").onclick = () => ask({ type: "lock" }).then((s) => { showState(s); if (s && s.lock) close(); });
 $("pick").onclick = () => ask({ type: "pick" }).then((s) => { showState(s); if (s && s.pick) close(); });
 $("help").onclick = (e) => { e.preventDefault(); api.runtime.openOptionsPage(); close(); };
-$("orb").onchange = () => ask({ type: "orb", on: $("orb").checked }).then(showState);
+$("orbDir").onchange = () => { cfg.orbDir = $("orbDir").value; save(); };
 $("full").onclick = () => ask({ type: "fullscreen" }).then((s) => { showState(s); if (s && s.fs) close(); });
 $("mode").onchange = () => { cfg.mode = $("mode").checked ? 1 : 0; save(); };
 NUM.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });

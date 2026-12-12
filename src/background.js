@@ -16,7 +16,7 @@ async function toTab(msg) {
   if (!top) return null;
   if (msg.type === "get") return top;
   if (msg.type === "lock" && msg.on == null) msg = { type: "lock", on: !top.lock };      // 入れ替えモードは、一番上のページの状態で決める
-  if (msg.type === "pick" && msg.on == null) msg = { type: "pick", on: !top.pick };      // クリックで紫の玉モードも同じ
+  if (msg.type === "pick" && msg.on == null) msg = { type: "pick", on: !top.pick };      // クリックで色反転の玉モードも同じ
   await send(msg);
   return send({ type: "get" }, { frameId: 0 });
 }

@@ -44,7 +44,8 @@ const browser = await firefox.launch();
   const p = await probe(page, 0);
   const g = (await gaps(page)).filter((x) => x.cy > 0)[0];
   ok(p && p.z === "2147483646", "玉はマスクの窓（2147483647）の 1 つ下", p && p.z);
-  ok(p.bg === "rgba(120, 45, 200, 0.5)" && p.img === "none" && p.radius === "50%", "玉は、均質な半透明の紫の円（ぼかし・もやなし）", { bg: p.bg, img: p.img });
+  const bf = await page.evaluate(() => ({ blend: getComputedStyle(__lhmg.orbEl.firstChild).mixBlendMode }));
+  ok(p.bg === "rgb(255, 255, 255)" && bf.blend === "difference" && p.radius === "50%", "玉は、後ろの色を反転する円（白 + mix-blend-mode: difference、縁のはっきりした円）", { bg: p.bg, ...bf });
   const top0 = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const q = r.getClientRects()[0]; return { top: q.top, h: q.height }; });
   ok(near(p.cy, top0.top + top0.h * 0.25, 2), "最初の玉は、画面の一番上の行の上半分の中心を通る", { orb: p.cy, line: top0 });
   ok(!near(p.cy, g.cy, 2) && p.cy < g.cy, "最初の玉は、行と行のあいだの最初の見える隙間より上", { orb: p.cy, gap: g.cy });
@@ -307,6 +308,28 @@ const browser = await firefox.launch();
   ok((await st(page)).orb && after.ink.color === "rgb(0, 64, 255)" && before.ink.color === "rgb(255, 176, 0)", "走っている玉のきらめきの色が、保存の変更でその場で変わる（次の回を待たない）", { before: before.ink.color, after: after && after.ink.color });
   await ctx.close();
 }
+{
+  // 向き（左から右）と、次の行までの間
+  const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330 });
+  await setCfg(page, { ...CFG, orbDir: "ltr", orbPause: 1500 });
+  await send(page, { type: "orb", on: true });
+  const p = await probe(page, 0), pe = await probe(page, p.dur), pm = await probe(page, p.dur / 2);
+  ok(pe.cx > p.cx && pm.cx > p.cx && pm.cx < pe.cx, "向きを左から右にすると、左端から右端へ動く", { from: p.cx, mid: pm.cx, to: pe.cx });
+  const mm = pm.ink && arcs(pm.ink.clip);
+  ok(mm && near(mm[0].left + pm.d / 2, pm.cx, 1), "左から右でも、きらめきの円は玉と一緒に動く", { clip: mm, orb: pm.cx });
+  await page.evaluate(() => __lhmg.orbEl.getAnimations({ subtree: true }).forEach((x) => x.play()));
+  await page.waitForTimeout(Math.max(0, p.dur - p.dur / 2) + 400);
+  const cov1 = (await st(page)).coverage, kids1 = await page.evaluate(() => __lhmg.orbEl.children.length);
+  await page.waitForTimeout(700);
+  const cov2 = (await st(page)).coverage, kids2 = await page.evaluate(() => __lhmg.orbEl.children.length);
+  ok(kids1 === 0 && kids2 === 0 && cov1 === cov2, "次の行までの間（1500 ms）は、玉が消え、上下も入れ替わらない", { kids1, kids2, cov1, cov2 });
+  await page.waitForTimeout(900);
+  const kids3 = await page.evaluate(() => __lhmg.orbEl && __lhmg.orbEl.children.length), cov3 = (await st(page)).coverage;
+  ok(kids3 > 0 && cov3 !== cov1, "間が過ぎると、上下を入れ替えて次の行の隙間から流れる", { kids3, cov3 });
+  await ctx.close();
+}
+
 await browser.close();
 console.log(`\n${n - fails}/${n} ok`);
 process.exit(fails ? 1 : 0);
+

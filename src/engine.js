@@ -9,7 +9,7 @@
 
   const D = {
     mode: 0, ca: "#ffa000", cb: "#00288c", wa: 5, wb: 5,
-    speed: 10, aa: true, rot: true, rotSpeed: 5, solid: false, sc: "#000000", pa: false, pb: false, pc: false, eng: false, engRatio: 70, orbSpeed: 500, orbScale: 1, orbColor: "#ffb000",
+    speed: 10, aa: true, rot: true, rotSpeed: 5, solid: false, sc: "#000000", pa: false, pb: false, pc: false, eng: false, engRatio: 70, orbSpeed: 500, orbScale: 1, orbColor: "#ffb000", orbDir: "rtl", orbPause: 0,
     rndFlow: false, rndRot: false, rndWander: false,
   };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -28,7 +28,7 @@
       solid: bool(c.solid, D.solid), sc: color(c.sc, D.sc),
       pa: bool(c.pa, D.pa), pb: bool(c.pb, D.pb), pc: bool(c.pc, D.pc),
       eng: bool(c.eng, D.eng), engRatio: clamp(Math.round(num(c.engRatio, D.engRatio)), 50, 85),
-      orbSpeed: clamp(Math.round(num(c.orbSpeed, D.orbSpeed)), 20, 5000), orbScale: clamp(Math.round(num(c.orbScale, D.orbScale) * 10) / 10, 0.5, 3), orbColor: color(c.orbColor, D.orbColor),
+      orbSpeed: clamp(Math.round(num(c.orbSpeed, D.orbSpeed)), 20, 5000), orbScale: clamp(Math.round(num(c.orbScale, D.orbScale) * 10) / 10, 0.5, 3), orbColor: color(c.orbColor, D.orbColor), orbDir: c.orbDir === "ltr" ? "ltr" : "rtl", orbPause: clamp(Math.round(num(c.orbPause, D.orbPause)), 0, 5000),
       rndFlow: bool(c.rndFlow, D.rndFlow), rndRot: bool(c.rndRot, D.rndRot), rndWander: bool(c.rndWander, D.rndWander),
     };
   }

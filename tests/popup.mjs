@@ -91,14 +91,14 @@ await page.evaluate(() => { __closed = false; });
 await page.click("#lock");
 ok(await page.textContent("#lock") === "クリック入れ替えモード" && !(await page.evaluate(() => __closed)), "もう一度押すと終了（閉じない）");
 
-// クリックで紫の玉モード
-ok(await page.textContent("#pick") === "クリックで紫の玉モード", "クリックで紫の玉モードのボタンがある");
+// クリックで色反転の玉モード
+ok(await page.textContent("#pick") === "クリックで色反転の玉モード", "クリックで色反転の玉モードのボタンがある");
 await page.click("#pick");
 ok((await page.evaluate(() => __cmds.at(-1))).type === "pick" && await page.evaluate(() => __closed), "押すと命令が送られ、ポップアップが閉じる");
-ok((await page.textContent("#status")).includes("クリックで紫の玉") && await page.textContent("#pick") === "クリックで紫の玉を終える", "モード中は状態と、ボタンの文字が変わる");
+ok((await page.textContent("#status")).includes("クリックで色反転の玉") && await page.textContent("#pick") === "クリックで色反転の玉を終える", "モード中は状態と、ボタンの文字が変わる");
 await page.evaluate(() => { __closed = false; });
 await page.click("#pick");
-ok(await page.textContent("#pick") === "クリックで紫の玉モード" && !(await page.evaluate(() => __closed)), "もう一度押すと終了（閉じない）");
+ok(await page.textContent("#pick") === "クリックで色反転の玉モード" && !(await page.evaluate(() => __closed)), "もう一度押すと終了（閉じない）");
 
 // 単色モード
 ok(await page.isDisabled("#scR") && (await page.inputValue("#scR")) === "0" && (await page.inputValue("#scG")) === "0" && (await page.inputValue("#scB")) === "0", "単色モードは最初はオフで、色は黒（R 0 G 0 B 0）");
@@ -127,15 +127,17 @@ last = await page.evaluate(() => __saved.at(-1));
 ok(await page.isEnabled("#engRatio") && last.eng === true && last.engRatio === 85, "英文の境目をオンにして、割合は 85 までに丸める", last);
 await page.fill("#engRatio", "70"); await page.dispatchEvent("#engRatio", "change"); await page.uncheck("#eng");
 
-// 紫の玉
-ok(!(await page.isChecked("#orb")) && (await page.inputValue("#orbSpeed")) === "500", "紫の玉のチェックは最初オフで、速さの既定は 500 px/秒");
-await page.check("#orb");
-ok((await page.evaluate(() => __cmds.at(-1))).type === "orb" && (await page.evaluate(() => __cmds.at(-1))).on === true && !(await page.evaluate(() => __closed)), "チェックすると玉の開始の命令が送られる（ポップアップは閉じない）");
-await page.uncheck("#orb");
-ok((await page.evaluate(() => __cmds.at(-1))).on === false && !(await page.isChecked("#orb")), "外すと終了の命令が送られる");
-await page.fill("#orbSpeed", "9999"); await page.dispatchEvent("#orbSpeed", "change");
+// 色反転の玉
+ok((await page.$("#orb")) === null && (await page.inputValue("#orbSpeed")) === "500", "「色反転の玉」の左のチェックボックスはなく、速さの既定は 500 px/秒");
+ok((await page.inputValue("#orbDir")) === "rtl" && (await page.inputValue("#orbPause")) === "0", "向きの既定は右から左、次の行までの間の既定は 0 ms");
+await page.selectOption("#orbDir", "ltr"); await page.dispatchEvent("#orbDir", "change");
 last = await page.evaluate(() => __saved.at(-1));
-ok(last.orbSpeed === 5000, "速さが保存される（20〜5000 に丸める）", last.orbSpeed);
+ok(last.orbDir === "ltr", "向き（左から右）が保存される", last.orbDir);
+await page.selectOption("#orbDir", "rtl"); await page.dispatchEvent("#orbDir", "change");
+await page.fill("#orbPause", "9999"); await page.dispatchEvent("#orbPause", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbPause === 5000 && (await page.inputValue("#orbPause")) === "5000", "次の行までの間が保存され、0〜5000 ms に丸める", last.orbPause);
+await page.fill("#orbPause", "0"); await page.dispatchEvent("#orbPause", "change");
 await page.fill("#orbSpeed", "500"); await page.dispatchEvent("#orbSpeed", "change");
 
 // 玉の大きさ

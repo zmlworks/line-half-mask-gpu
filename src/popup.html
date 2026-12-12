@@ -40,15 +40,19 @@
 <p class="note">どこかをクリックで終了</p>
 <button id="lock" type="button">クリック入れ替えモード</button>
 <p class="note">操作不能になり、クリックで上下が入れ替わる</p>
-<button id="pick" type="button">クリックで紫の玉モード</button>
-<p class="note">ホイールのスクロール以外は操作不能になり、クリックした近くの隙間から紫の玉が流れ始める（Esc で終了）</p>
+<button id="pick" type="button">クリックで色反転の玉モード</button>
+<p class="note">ホイールのスクロール以外は操作不能になり、クリックした近くの隙間から色反転の玉が流れ始める（Esc で終了）</p>
 <div class="row">
-  <label><input type="checkbox" id="orb"> 紫の玉が隙間を流れる</label>
+  <span>色反転の玉</span>
   <label><input type="number" id="orbSpeed" min="20" max="5000" style="width:4.6em"> px/秒</label>
+</div>
+<div class="row">
+  <label>向き <select id="orbDir"><option value="rtl">右から左</option><option value="ltr">左から右</option></select></label>
+  <label>次の行までの間 <input type="number" id="orbPause" min="0" max="5000" step="50" style="width:4.2em"> ms</label>
 </div>
 <div class="row"><span>きらめきの色（RGB）</span><span class="rgb"><span>R</span> <input type="number" id="orbColorR" min="0" max="255" aria-label="きらめきの色 R"> <span>G</span> <input type="number" id="orbColorG" min="0" max="255" aria-label="きらめきの色 G"> <span>B</span> <input type="number" id="orbColorB" min="0" max="255" aria-label="きらめきの色 B"></span></div>
 <div class="row"><label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" style="width:3.6em"> 倍</label></div>
-<p class="note">上下モードで、見える隙間を右から左へ。1 回ごとに上下を交替して 1 行ずつ下へ（画面の下で終了）。チェックし直すと最初から</p>
+<p class="note">色反転の玉は後ろの色を反転する円。「クリックで色反転の玉モード」で始める。上下モードで、見える隙間を流れる。1 回ごとに上下を交替して 1 行ずつ下へ（画面の下で終了）</p>
 <div class="row"><span>マスクの割合 (%)</span><input type="number" id="ratio" min="50" max="90"></div>
 <h2>句点（。 .）を目立たせる（試験）</h2>
 <div class="row">

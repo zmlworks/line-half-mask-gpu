@@ -229,9 +229,9 @@
     return fs;
   }
 
-  // ---- クリック入れ替えモード・クリックで紫の玉モード ----
+  // ---- クリック入れ替えモード・クリックで色反転の玉モード ----
   // どちらも、ページの上に透明な板を置いて、ホイールのスクロール以外の操作をふさぐ。Esc で終わる。
-  // クリック入れ替えモード（locked）: クリックで上下を入れ替える。クリックで紫の玉モード（pick）: クリックした近くの隙間から紫の玉を流す。
+  // クリック入れ替えモード（locked）: クリックで上下を入れ替える。クリックで色反転の玉モード（pick）: クリックした近くの隙間から色反転の玉を流す。
   const LOCK_EVENTS = ["mousedown", "mouseup", "pointerdown", "pointerup", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend"];
   const toTab = (cmd) => api.runtime.sendMessage({ type: "cmd", cmd }).catch(() => {});      // background 経由で、タブの全フレームに送る
   const lockKey = (e) => { if (e.key === "Escape") toTab({ type: pick ? "pick" : "lock", on: false }); };
@@ -271,8 +271,8 @@
     removeEventListener("keydown", lockKey, true);
   }
 
-  // ---- 紫の玉 ----
-  // 上下モードで、見えている隙間（上を隠す行の下半分と、下を隠す行の上半分のあいだ）を、半透明で縁のはっきりした紫の玉が右端から左端へ流れ、玉の下の字は色が反転する（きらめき）。玉の下のほかの部分は紫で少し見えにくくなる。
+  // ---- 色反転の玉 ----
+  // 上下モードで、見えている隙間（上を隠す行の下半分と、下を隠す行の上半分のあいだ）を、後ろの色を反転する円（玉）が流れ（既定は右端から左端へ）、玉の下の字はきらめきの色で光る。
   // 1 回流れ終わるたびに上下を入れ替える（隙間が 1 行下に移る）。画面の下まで来たら終わり、上下は始める前の向きに戻す。
     const hidesTop = (r) => (r % 2 === 0) !== (coverage === "bottom");
 
@@ -345,18 +345,19 @@
     // 玉の中心の高さ。広い隙間（見える高さが、玉の直径とふつうの大きさの両方より大きい）では、玉を 2 つ縦に並べて一緒に動かす。
     // 将来、広い隙間を 2 回に分けて流すときは、この並びを 1 回ずつ使えばよい。
     const gap = g.yB - g.yA, cys = gap > Math.max(D, D0) ? [g.yA + D / 2, g.yB - D / 2] : [g.cy];
+    const [x0, x1] = cfg.orbDir === "ltr" ? [g.left, g.right] : [g.right, g.left];
     const frag = document.createDocumentFragment();
     for (const cy of cys) {
       const orb = document.createElement("div");
       orb.style.cssText = `all:initial;position:absolute;left:0;top:${cy - D / 2}px;width:${D}px;height:${D}px;display:block;border-radius:50%;z-index:${Z - 1};will-change:transform;` +
-        "background:rgba(120,45,200,.5)";
-      orb.animate([{ transform: `translateX(${g.right - D / 2}px)`, opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { transform: `translateX(${g.left - D / 2}px)`, opacity: 0 }],
+        "background:#fff;mix-blend-mode:difference";                            // 後ろ（ページ）の色を反転する円。マスクの窓の 1 つ下なので、隠れた半分は反転しない
+      orb.animate([{ transform: `translateX(${x0 - D / 2}px)`, opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { transform: `translateX(${x1 - D / 2}px)`, opacity: 0 }],
         { duration: T * 1000, easing: "linear", fill: "both" });
       frag.appendChild(orb);
     }
     // きらめき: 玉の通る帯の中に見えている字を 1 字ずつ測り、その位置に同じ書体・大きさの字をきらめきの色で置いて、玉の円で切り抜く。
     // 字の位置はページの実際の配置から測るので、ページの作り（固定の見出し、横の目次、段組みなど）によらず、字は元の字にぴったり重なる。
-    // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉の紫もきらめきの字も出ない。
+    // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉の反転もきらめきの字も出ない。
     const sx = scrollX, sy = scrollY, top = Math.min(...cys) - D / 2 - lh, bottom = Math.max(...cys) + D / 2 + lh;
     const band = { left: g.left - D - sx, top: top - sy, right: g.right + D - sx, bottom: bottom - sy };
     const ink = document.createElement("div"), styles = new Map();
@@ -371,14 +372,17 @@
       ink.appendChild(d);
     }
     const clip = (x) => `path('${cys.map((cy) => `M${x - D / 2} ${cy}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("")}')`;
-    ink.style.clipPath = clip(g.right);
-    ink.animate([{ clipPath: clip(g.right), opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { clipPath: clip(g.left), opacity: 0 }], { duration: T * 1000, easing: "linear", fill: "both" });
+    ink.style.clipPath = clip(x0);
+    ink.animate([{ clipPath: clip(x0), opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { clipPath: clip(x1), opacity: 0 }], { duration: T * 1000, easing: "linear", fill: "both" });
     frag.appendChild(ink);
     orbEl.replaceChildren(frag);
     orbTimer = setTimeout(() => {
-      orbRow = r + 1;
-      setCoverage(coverage === "top" ? "bottom" : "top");      // 交替: 次の隙間は 1 行下
-      nextPass(false);
+      if (cfg.orbPause > 0) orbEl.replaceChildren();         // 次の行へ飛ぶまでの間（orbPause）は、玉を消しておく
+      orbTimer = setTimeout(() => {
+        orbRow = r + 1;
+        setCoverage(coverage === "top" ? "bottom" : "top");    // 交替: 次の隙間は 1 行下
+        nextPass(false);
+      }, cfg.orbPause);
     }, T * 1000);
   }
 
