@@ -150,6 +150,32 @@ last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbScale === 3, "玉の大きさは 0.5〜3 倍に丸める", last.orbScale);
 await page.fill("#orbScale", "1"); await page.dispatchEvent("#orbScale", "change");
 
+// 玉の種類（色反転 / 色指定）と、種類ごとに出る欄
+const vis = async () => (await Promise.all(["rowOverlap", "rowFill", "rowSpark"].map((k) => page.isVisible("#" + k)))).join();
+ok((await page.inputValue("#orbKind")) === "invert" && (await vis()) === "true,false,false", "玉の種類の既定は色反転。重なりの欄だけが出て、玉の色・きらめきの色の欄は隠れる", await vis());
+ok((await page.inputValue("#orbOverlap")) === "half" && !(await page.isChecked("#orbDot")), "重なりの既定は上下の半円。中心の点は既定でオフ");
+await page.selectOption("#orbOverlap", "split"); await page.dispatchEvent("#orbOverlap", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbOverlap === "split", "重なりの扱い（2 回に分ける）が保存される", last.orbOverlap);
+await page.selectOption("#orbOverlap", "half"); await page.dispatchEvent("#orbOverlap", "change");
+await page.check("#orbDot");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbDot === true, "中心の点が保存される");
+await page.uncheck("#orbDot");
+await page.selectOption("#orbKind", "fill"); await page.dispatchEvent("#orbKind", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbKind === "fill" && (await vis()) === "false,true,true", "色指定にすると、重なりの欄が隠れ、玉の色ときらめきの色の欄が出る", { kind: last.orbKind, vis: await vis() });
+const rgbf = async (k) => [(await page.inputValue("#" + k + "R")), (await page.inputValue("#" + k + "G")), (await page.inputValue("#" + k + "B"))].join(",");
+ok((await rgbf("orbFill")) === "120,45,200" && (await page.inputValue("#orbAlpha")) === "50", "色指定の玉の色の既定は紫（R 120 G 45 B 200）、不透明度 50 %");
+await page.fill("#orbFillG", "300"); await page.dispatchEvent("#orbFillG", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbFill === "#78ffc8" && (await page.inputValue("#orbFillG")) === "255", "玉の色の RGB は 0〜255 に丸めて #rrggbb で保存される", last.orbFill);
+await page.fill("#orbFillG", "45"); await page.dispatchEvent("#orbFillG", "change");
+await page.fill("#orbAlpha", "1"); await page.dispatchEvent("#orbAlpha", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbAlpha === 5 && last.orbFill === "#782dc8", "不透明度は 5〜100 %に丸める", [last.orbAlpha, last.orbFill]);
+await page.fill("#orbAlpha", "50"); await page.dispatchEvent("#orbAlpha", "change");
+
 // きらめきの色
 const rgb = async (k) => [(await page.inputValue("#" + k + "R")), (await page.inputValue("#" + k + "G")), (await page.inputValue("#" + k + "B"))].join(",");
 ok((await rgb("orbColor")) === "255,176,0", "きらめきの色の既定は赤っぽい黄色（R 255 G 176 B 0 = #ffb000）", await rgb("orbColor"));
@@ -174,7 +200,11 @@ await page.click("#help");
 ok(await page.evaluate(() => __opened) === 1 && await page.evaluate(() => __closed), "リンクでヘルプのページを開いてポップアップを閉じる");
 await page.fill("#wb", "5"); await page.dispatchEvent("#wb", "change"); await page.fill("#wa", "5"); await page.dispatchEvent("#wa", "change");
 await page.waitForTimeout(1400);      // 「コピーしました」が元に戻るのを待つ
-await page.screenshot({ path: path.join(root, "screenshots/popup.png"), fullPage: true });
+await page.screenshot({ path: path.join(root, "screenshots/popup-fill.png"), fullPage: true });      // 色指定
+await page.selectOption("#orbKind", "invert"); await page.dispatchEvent("#orbKind", "change");
+await page.check("#orbDot");
+await page.screenshot({ path: path.join(root, "screenshots/popup.png"), fullPage: true });           // 色反転（重なりの欄が出る）
+await page.uncheck("#orbDot");
 await browser.close();
 console.log(`${n} checks, ${fails} failed`);
 process.exit(fails ? 1 : 0);

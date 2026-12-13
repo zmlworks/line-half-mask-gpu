@@ -7,9 +7,9 @@
 (() => {
   if (globalThis.__lhmg) return;
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
-  const Z = 2147483647, COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
+  const Z = 2147483647, DOT = 5, COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
   let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, pick = false, lockEl = null, marksEl = null;
-  let orbOn = false, orbEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
+  let orbOn = false, orbEl = null, inkEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
 
@@ -272,7 +272,8 @@
   }
 
   // ---- 色反転の玉 ----
-  // 上下モードで、見えている隙間（上を隠す行の下半分と、下を隠す行の上半分のあいだ）を、後ろの色を反転する円（玉）が流れ（既定は右端から左端へ）、玉の下の字はきらめきの色で光る。
+  // 上下モードで、見えている隙間（上を隠す行の下半分と、下を隠す行の上半分のあいだ）を、円（玉）が流れる（既定は右端から左端へ）。
+  // 玉は、後ろの色を反転する円（色反転、既定）か、半透明の色つきの円（色指定。下の字はきらめきの色で光る）。
   // 1 回流れ終わるたびに上下を入れ替える（隙間が 1 行下に移る）。画面の下まで来たら終わり、上下は始める前の向きに戻す。
     const hidesTop = (r) => (r % 2 === 0) !== (coverage === "bottom");
 
@@ -341,49 +342,72 @@
   function runPass(r, lh, g) {
     const speed = Math.max(1, cfg.orbSpeed / dpr());
     // 大きさは隙間によらず、画面の中のふつうの行の高さ（中央値）から決め（ふつうの隙間での大きさ D0）、設定の倍率を掛ける。
-    const D0 = lh * 1.35 + 4, D = D0 * cfg.orbScale, T = Math.max(0.3, (g.right - g.left) / speed);
-    // 玉の中心の高さ。広い隙間（見える高さが、玉の直径とふつうの大きさの両方より大きい）では、玉を 2 つ縦に並べて一緒に動かす。
-    // 将来、広い隙間を 2 回に分けて流すときは、この並びを 1 回ずつ使えばよい。
+    const D0 = lh * 1.35 + 4, D = snap(D0 * cfg.orbScale), T = Math.max(0.3, (g.right - g.left) / speed);
+    const inv = cfg.orbKind === "invert", [x0, x1] = cfg.orbDir === "ltr" ? [g.left, g.right] : [g.right, g.left];
+    // 玉の中心の高さ。広い隙間（見える高さが、玉の直径とふつうの大きさの両方より大きい）では、玉を 2 つ縦に並べる。
+    // 色反転の玉は、重なったところが二重に反転して元に戻る。そこで、重なりの扱い（orbOverlap）で
+    //   split（2 回に分ける）: 2 つを同時に流さず、上の玉、下の玉の順に 2 回に分けて流す。
+    //   half（上下の半円）: 2 つ一緒に流すが、2 つの円を 1 つの形（clip-path の path の和）にして一度だけ重ねる。
+    //   上の玉の下半円と下の玉の上半円が重なるところも、1 回しか反転しない（真ん中の線で上下の半円を切り分けたのと同じ結果）。
     const gap = g.yB - g.yA, cys = gap > Math.max(D, D0) ? [g.yA + D / 2, g.yB - D / 2] : [g.cy];
-    const [x0, x1] = cfg.orbDir === "ltr" ? [g.left, g.right] : [g.right, g.left];
-    const frag = document.createDocumentFragment();
-    for (const cy of cys) {
-      const orb = document.createElement("div");
-      orb.style.cssText = `all:initial;position:absolute;left:0;top:${cy - D / 2}px;width:${D}px;height:${D}px;display:block;border-radius:50%;z-index:${Z - 1};will-change:transform;` +
-        "background:#fff;mix-blend-mode:difference";                            // 後ろ（ページ）の色を反転する円。マスクの窓の 1 つ下なので、隠れた半分は反転しない
-      orb.animate([{ transform: `translateX(${x0 - D / 2}px)`, opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { transform: `translateX(${x1 - D / 2}px)`, opacity: 0 }],
-        { duration: T * 1000, easing: "linear", fill: "both" });
-      frag.appendChild(orb);
-    }
-    // きらめき: 玉の通る帯の中に見えている字を 1 字ずつ測り、その位置に同じ書体・大きさの字をきらめきの色で置いて、玉の円で切り抜く。
-    // 字の位置はページの実際の配置から測るので、ページの作り（固定の見出し、横の目次、段組みなど）によらず、字は元の字にぴったり重なる。
-    // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉の反転もきらめきの字も出ない。
-    const sx = scrollX, sy = scrollY, top = Math.min(...cys) - D / 2 - lh, bottom = Math.max(...cys) + D / 2 + lh;
-    const band = { left: g.left - D - sx, top: top - sy, right: g.right + D - sx, bottom: bottom - sy };
-    const ink = document.createElement("div"), styles = new Map();
-    ink.style.cssText = `all:initial;position:absolute;left:0;top:0;width:1px;height:1px;display:block;pointer-events:none;z-index:${Z - 1}`;
-    for (const c of L.collectLines(own, { band }).chars) {
-      let st = styles.get(c.el);
-      if (!st) styles.set(c.el, st = getComputedStyle(c.el));
-      const d = document.createElement("div");
-      css(d, `all:initial;position:absolute;left:${c.left + sx}px;top:${c.top + sy}px;display:block;white-space:pre;color:${cfg.orbColor};line-height:${c.height}px;` +
-        `font-family:${st.fontFamily};font-size:${st.fontSize};font-weight:${st.fontWeight};font-style:${st.fontStyle}`);
-      d.textContent = c.ch;
-      ink.appendChild(d);
-    }
-    const clip = (x) => `path('${cys.map((cy) => `M${x - D / 2} ${cy}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("")}')`;
-    ink.style.clipPath = clip(x0);
-    ink.animate([{ clipPath: clip(x0), opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }, { clipPath: clip(x1), opacity: 0 }], { duration: T * 1000, easing: "linear", fill: "both" });
-    frag.appendChild(ink);
-    orbEl.replaceChildren(frag);
-    orbTimer = setTimeout(() => {
-      if (cfg.orbPause > 0) orbEl.replaceChildren();         // 次の行へ飛ぶまでの間（orbPause）は、玉を消しておく
+    const groups = inv && cfg.orbOverlap === "split" ? cys.map((c) => [c]) : [cys];
+    const [R, G, B] = [16, 8, 0].map((k) => (parseInt(cfg.orbFill.slice(1), 16) >> k) & 255);
+    const fill = inv ? "background:#fff;mix-blend-mode:difference" : `background:rgba(${R},${G},${B},${cfg.orbAlpha / 100})`;   // 色反転: 白い円を difference で重ねる。色指定: 半透明の円
+    const fade = [{ offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }], timing = { duration: T * 1000, easing: "linear", fill: "both" };
+    const sweep = (i) => {
+      const group = groups[i], frag = document.createDocumentFragment();
+      // 色反転の玉は、2 つあっても 1 つの形（円の和）にして一度だけ重ねる。色指定の玉は 1 つずつ。
+      for (const cs of inv ? [group] : group.map((c) => [c])) {
+        const orb = document.createElement("div"), top = snap(Math.min(...cs) - D / 2), h = Math.max(...cs) - Math.min(...cs) + D;
+        const circles = cs.map((cy) => `M0 ${cy - top}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("");
+        orb.style.cssText = `all:initial;position:absolute;left:0;top:${top}px;width:${D}px;height:${h}px;display:block;z-index:${Z - 1};will-change:transform;${fill};` +
+          (cs.length > 1 ? `clip-path:path('${circles}')` : "border-radius:50%");
+        orb.animate([{ transform: `translateX(${x0 - D / 2}px)`, opacity: 0 }, ...fade, { transform: `translateX(${x1 - D / 2}px)`, opacity: 0 }], timing);
+        frag.appendChild(orb);
+      }
+      // きらめき（色指定の玉だけ。色反転の玉は、下の字がそのまま反転する）: 玉の通る帯の中に見えている字を 1 字ずつ測り、
+      // その位置に同じ書体・大きさの字をきらめきの色で置いて、玉の円で切り抜く。字の位置はページの実際の配置から測る。
+      // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉もきらめきの字も出ない。
+      inkEl = null;
+      if (!inv) {
+        const sx = scrollX, sy = scrollY, top = Math.min(...group) - D / 2 - lh, bottom = Math.max(...group) + D / 2 + lh;
+        const band = { left: g.left - D - sx, top: top - sy, right: g.right + D - sx, bottom: bottom - sy };
+        const ink = inkEl = document.createElement("div"), styles = new Map();
+        ink.style.cssText = `all:initial;position:absolute;left:0;top:0;width:1px;height:1px;display:block;pointer-events:none;z-index:${Z - 1}`;
+        for (const c of L.collectLines(own, { band }).chars) {
+          let st = styles.get(c.el);
+          if (!st) styles.set(c.el, st = getComputedStyle(c.el));
+          const d = document.createElement("div");
+          css(d, `all:initial;position:absolute;left:${c.left + sx}px;top:${c.top + sy}px;display:block;white-space:pre;color:${cfg.orbColor};line-height:${c.height}px;` +
+            `font-family:${st.fontFamily};font-size:${st.fontSize};font-weight:${st.fontWeight};font-style:${st.fontStyle}`);
+          d.textContent = c.ch;
+          ink.appendChild(d);
+        }
+        const clip = (x) => `path('${group.map((cy) => `M${x - D / 2} ${cy}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("")}')`;
+        ink.style.clipPath = clip(x0);
+        ink.animate([{ clipPath: clip(x0), opacity: 0 }, ...fade, { clipPath: clip(x1), opacity: 0 }], timing);
+        frag.appendChild(ink);
+      }
+      if (cfg.orbDot) {                                        // 玉の中心の小さな点。赤に白の縁で、反転した円の上でも半透明の円の上でも見える
+        for (const cy of group) {
+          const dot = document.createElement("div");
+          dot.style.cssText = `all:initial;position:absolute;left:0;top:${cy - DOT / 2}px;width:${DOT}px;height:${DOT}px;display:block;border-radius:50%;z-index:${Z - 1};will-change:transform;background:#f00;box-shadow:0 0 0 1px #fff`;
+          dot.animate([{ transform: `translateX(${x0 - DOT / 2}px)`, opacity: 0 }, ...fade, { transform: `translateX(${x1 - DOT / 2}px)`, opacity: 0 }], timing);
+          frag.appendChild(dot);
+        }
+      }
+      orbEl.replaceChildren(frag);
       orbTimer = setTimeout(() => {
-        orbRow = r + 1;
-        setCoverage(coverage === "top" ? "bottom" : "top");    // 交替: 次の隙間は 1 行下
-        nextPass(false);
-      }, cfg.orbPause);
-    }, T * 1000);
+        if (i + 1 < groups.length) return sweep(i + 1);        // 同じ隙間の次の玉（2 回に分けるとき）
+        if (cfg.orbPause > 0) orbEl.replaceChildren();         // 次の行へ飛ぶまでの間（orbPause）は、玉を消しておく
+        orbTimer = setTimeout(() => {
+          orbRow = r + 1;
+          setCoverage(coverage === "top" ? "bottom" : "top");  // 交替: 次の隙間は 1 行下
+          nextPass(false);
+        }, cfg.orbPause);
+      }, T * 1000);
+    };
+    sweep(0);
   }
 
   // ---- 操作 ----
@@ -418,7 +442,7 @@
     const was = JSON.stringify(cfg), r = ratio;
     cfg = E.normalize(v);
     ratio = Math.max(50, Math.min(90, Math.round(Number(v && v.ratio)) || 50));
-    if (orbEl) orbEl.lastChild.querySelectorAll("div").forEach((d) => d.style.setProperty("color", cfg.orbColor, "important"));   // 走っている玉のきらめきも、その場で色を変える
+    if (inkEl && inkEl.isConnected) inkEl.querySelectorAll("div").forEach((d) => d.style.setProperty("color", cfg.orbColor, "important"));   // 走っている玉のきらめきも、その場で色を変える
     if (host && was !== JSON.stringify(cfg)) startPlate();
     else if (host && r !== ratio) measure();
   }

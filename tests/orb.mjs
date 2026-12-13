@@ -1,4 +1,4 @@
-// 紫の玉（隙間を右から左へ流れ、玉の下の字は色が反転し、1 回ごとに上下を交替する）の確認（Playwright の Firefox）。使い方: node tests/orb.mjs
+// 玉（隙間を右から左へ流れ、玉の下の字は色が反転し、1 回ごとに上下を交替する）の確認（Playwright の Firefox）。使い方: node tests/orb.mjs
 import path from "path";
 import { firefox, openPage, send, setCfg, root } from "./lib.mjs";
 
@@ -6,7 +6,7 @@ let n = 0, fails = 0;
 const ok = (c, msg, info) => { n++; if (!c) fails++; console.log(`${c ? "OK  " : "FAIL"}  ${msg}${info === undefined ? "" : "  " + JSON.stringify(info).slice(0, 300)}`); };
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
 const SPEED = 1500;
-const CFG = { mode: 1, ca: "#ff0000", cb: "#ff0000", wa: 5, wb: 5, speed: 0, rot: false, aa: false, ratio: 50, solid: true, orbSpeed: SPEED };
+const CFG = { mode: 1, ca: "#ff0000", cb: "#ff0000", wa: 5, wb: 5, speed: 0, rot: false, aa: false, ratio: 50, solid: true, orbSpeed: SPEED, orbKind: "fill" };
 const para = "日本語の長い段落です。行の上半分と下半分を交互に覆います。This English sentence is mixed in so that the line wraps。";
 const html = `<!doctype html><meta charset=utf-8><style>body{margin:0;padding:20px 40px;font:20px/32px "Noto Sans CJK JP",sans-serif}p{margin:0;width:640px}</style>${Array.from({ length: 40 }, (_, i) => `<p>${i}. ${para}${para}</p>`).join("")}`;
 const st = (page) => send(page, { type: "get" });
@@ -14,7 +14,7 @@ const st = (page) => send(page, { type: "get" });
 const probe = (page, t) => page.evaluate((ms) => {
   const o = __lhmg.orbEl;
   if (!o) return null;
-  const kids = [...o.children], ink = kids.at(-1), orbs = kids.slice(0, -1), orb = orbs[0], a = orb.getAnimations()[0], ia = ink && ink.getAnimations()[0];
+  const kids = [...o.children], ink = kids.find((k) => k.firstChild), orbs = kids.filter((k) => k !== ink && k.style.width !== "5px"), orb = orbs[0], a = orb.getAnimations()[0], ia = ink && ink.getAnimations()[0];
   o.getAnimations({ subtree: true }).forEach((x) => { x.pause(); x.currentTime = ms; });
   const r = orb.getBoundingClientRect(), cs = getComputedStyle(orb);
   return { cx: r.left + r.width / 2 + scrollX, cy: r.top + r.height / 2 + scrollY, d: r.width, dur: a.effect.getTiming().duration, kids: kids.length,
@@ -32,6 +32,13 @@ const gaps = (page) => page.evaluate(() => {
   return g;
 });
 
+// 画面写真の画素を読む（ページの canvas に描き直して取り出す）。pts: [[x, y], ...]
+const pixels = (page, buf, pts) => page.evaluate(async ([b64, pts]) => {
+  const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+  const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  return pts.map(([px, py]) => [...x.getImageData(Math.round(px), Math.round(py), 1, 1).data].slice(0, 3));
+}, [buf.toString("base64"), pts]);
 const browser = await firefox.launch();
 {
   const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330 });
@@ -45,7 +52,7 @@ const browser = await firefox.launch();
   const g = (await gaps(page)).filter((x) => x.cy > 0)[0];
   ok(p && p.z === "2147483646", "玉はマスクの窓（2147483647）の 1 つ下", p && p.z);
   const bf = await page.evaluate(() => ({ blend: getComputedStyle(__lhmg.orbEl.firstChild).mixBlendMode }));
-  ok(p.bg === "rgb(255, 255, 255)" && bf.blend === "difference" && p.radius === "50%", "玉は、後ろの色を反転する円（白 + mix-blend-mode: difference、縁のはっきりした円）", { bg: p.bg, ...bf });
+  ok(p.bg === "rgba(120, 45, 200, 0.5)" && bf.blend === "normal" && p.radius === "50%", "色指定の玉は、既定では均質な半透明の紫の円", { bg: p.bg, ...bf });
   const top0 = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const q = r.getClientRects()[0]; return { top: q.top, h: q.height }; });
   ok(near(p.cy, top0.top + top0.h * 0.25, 2), "最初の玉は、画面の一番上の行の上半分の中心を通る", { orb: p.cy, line: top0 });
   ok(!near(p.cy, g.cy, 2) && p.cy < g.cy, "最初の玉は、行と行のあいだの最初の見える隙間より上", { orb: p.cy, gap: g.cy });
@@ -297,6 +304,7 @@ const browser = await firefox.launch();
   await setCfg(page, CFG);
   await send(page, { type: "orb", on: true });
   const before = await probe(page, 0);
+  await pop.selectOption("#orbKind", "fill"); await pop.dispatchEvent("#orbKind", "change");
   await pop.fill("#orbColorR", "0"); await pop.dispatchEvent("#orbColorR", "change");
   await pop.fill("#orbColorG", "64"); await pop.dispatchEvent("#orbColorG", "change");
   await pop.fill("#orbColorB", "255"); await pop.dispatchEvent("#orbColorB", "change");
@@ -326,6 +334,99 @@ const browser = await firefox.launch();
   await page.waitForTimeout(900);
   const kids3 = await page.evaluate(() => __lhmg.orbEl && __lhmg.orbEl.children.length), cov3 = (await st(page)).coverage;
   ok(kids3 > 0 && cov3 !== cov1, "間が過ぎると、上下を入れ替えて次の行の隙間から流れる", { kids3, cov3 });
+  await ctx.close();
+}
+
+{
+  // 色反転の玉: 白い円 + difference。きらめきの字の層は作らず、下の字がそのまま反転する
+  const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330 });
+  await setCfg(page, { ...CFG, orbKind: "invert", orbDot: false });
+  await send(page, { type: "orb", on: true });
+  const p = await probe(page, 0);
+  ok(p.bg === "rgb(255, 255, 255)" && (await page.evaluate(() => getComputedStyle(__lhmg.orbEl.firstChild).mixBlendMode)) === "difference" && p.radius === "50%", "色反転の玉は、白い円 + mix-blend-mode: difference", { bg: p.bg });
+  ok(p.kids === 1 && !p.ink, "色反転では、きらめきの字の層を作らない（字はそのまま反転）", { kids: p.kids });
+  ok(await page.evaluate(() => !__lhmg.orbEl.querySelector(":scope > div > div")), "色反転の玉の中に子要素はない");
+  await ctx.close();
+}
+
+{
+  // 重なり: 2 つの玉が縦に重なる広い隙間（行の間が広い）。重なったところが二重に反転して元に戻らない
+  const wide = `<!doctype html><meta charset=utf-8><style>body{margin:0;padding:20px 40px;font:20px/130px "Noto Sans CJK JP",sans-serif;background:#fff;color:#000}p{margin:0;width:640px}</style>${Array.from({ length: 6 }, (_, i) => `<p>${i}. 日本語の長い段落です。</p>`).join("")}`;
+  // 玉の要素の数と、1 つ目の要素の中の円の中心の高さ（円の和の要素なら 2 つ）と直径
+  const sample = (page) => page.evaluate(() => { const o = __lhmg.orbEl, ks = o ? [...o.children] : [], q = ks[0] && ks[0].getBoundingClientRect(), d = q ? q.width : 0; return { n: ks.length, d, tops: q ? (q.height > d * 1.05 ? [q.top + d / 2, q.bottom - d / 2] : [q.top + d / 2]) : [], clip: ks.map((k) => k.style.clipPath), cov: __lhmg.state().coverage }; });
+  for (const dpr of [1, 1.5, 2]) {
+    // 上下の半円: 重なる 2 つの玉を同時に流し、中心の真ん中の線で切り分ける
+    const { ctx, page } = await openPage(browser, { html: wide, w: 800, h: 520, dpr });
+    await setCfg(page, { ...CFG, orbKind: "invert", orbOverlap: "half", orbScale: 2, orbSpeed: 300 });
+    await send(page, { type: "orb", on: true });
+    let info = await sample(page);
+    for (let i = 0; i < 200 && info.tops.length < 2; i++) { await page.waitForTimeout(40); info = await sample(page); }
+    ok(info.n === 1, "上下の半円: 広い隙間では 2 つの円を 1 つの形にして同時に流す", info);
+    const dist = info.tops[1] - info.tops[0];
+    ok(dist < info.d && dist > 0, "この隙間では 2 つの玉が実際に重なる（中心の間隔 < 直径）", { dist, d: info.d });
+    ok(info.n === 1 && info.clip[0].startsWith("path("), "2 つの円は 1 つの要素（円の和の clip-path）になる", info.clip);
+    await page.evaluate(() => __lhmg.orbEl.getAnimations({ subtree: true }).forEach((x) => { x.pause(); x.currentTime = x.effect.getTiming().duration * 0.5; }));
+    await page.waitForTimeout(250);
+    const geo = await page.evaluate(() => { const r = __lhmg.orbEl.firstChild.getBoundingClientRect(); return { cx: r.left + r.width / 2 }; });
+    const ymid = (info.tops[0] + info.tops[1]) / 2; 
+    const col = await pixels(page, await page.screenshot(), Array.from({ length: 41 * dpr }, (_, i) => [(geo.cx) * dpr, (ymid - 20) * dpr + i]));
+    ok(col.every((c) => c[0] < 8 && c[1] < 8 && c[2] < 8), `重なりの真ん中の付近（上下 20 px を実画素 1 つずつ。画面の倍率 ${dpr}）は、白い背景が 1 回だけ反転して黒（二重に反転して白に戻らない。切り分けの線にも継ぎ目がない）`, { col: col.slice(0, 4), ymid });
+    await page.screenshot({ path: `/tmp/overlap-half-${dpr}.png` });
+    // 対照: 同じ 2 つの円を別々の要素にして重ねると、重なりは二重に反転して白に戻る（この確認が効くことを確かめる）
+    await page.evaluate(() => {
+      const o = __lhmg.orbEl, k = o.firstChild, q = k.getBoundingClientRect(), D = q.width;
+      k.style.setProperty("clip-path", "none", "important"); k.style.setProperty("background", "transparent", "important"); k.style.setProperty("mix-blend-mode", "normal", "important");
+      for (const top of [q.top, q.bottom - D]) {
+        const c = document.createElement("div");
+        c.style.cssText = `all:initial;position:fixed;left:${q.left}px;top:${top}px;width:${D}px;height:${D}px;border-radius:50%;background:#fff;mix-blend-mode:difference;z-index:2147483646`;
+        o.appendChild(c);
+      }
+    });
+    await page.waitForTimeout(250);
+    const [c2] = await pixels(page, await page.screenshot(), [[geo.cx * dpr, ymid * dpr]]);
+    ok(c2[0] > 247, "（対照）切り分けなしで重ねると、重なりは白に戻る", c2);
+    await page.screenshot({ path: `/tmp/overlap-double-${dpr}.png` });
+    await ctx.close();
+  }
+  {
+    // 2 回に分ける: 同じ隙間を、上の玉、下の玉の順に別々に流す。同時には 1 つしか出ない
+    const { ctx, page } = await openPage(browser, { html: wide, w: 800, h: 520 });
+    await setCfg(page, { ...CFG, orbKind: "invert", orbOverlap: "split", orbScale: 2, orbSpeed: 1500 });
+    await send(page, { type: "orb", on: true });
+    const seq = [], t0 = Date.now();
+    let maxKids = 0;
+    while (Date.now() - t0 < 9000 && seq.length < 6) {
+      const r = await sample(page);
+      maxKids = Math.max(maxKids, r.n);
+      const y = r.n ? Math.round(r.tops[0]) : null, last = seq.at(-1);
+      if (y !== null && (!last || last.y !== y)) seq.push({ y, cov: r.cov });
+      await page.waitForTimeout(30);
+    }
+    const pair = seq.findIndex((q, i) => i > 0 && q.cov === seq[i - 1].cov && q.y > seq[i - 1].y);
+    ok(maxKids === 1 && pair > 0, "2 回に分ける: 同時に出る玉は常に 1 つ。同じ上下の向きのまま、上の玉のあとに下の玉が流れる", { maxKids, seq });
+    await ctx.close();
+  }
+}
+
+{
+  // 中心の点: 玉の中心に 5px の点。色反転でも色指定でも、赤に白の縁で見える
+  for (const kind of ["invert", "fill"]) {
+    const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330 });
+    await setCfg(page, { ...CFG, orbKind: kind, orbDot: true });
+    await send(page, { type: "orb", on: true });
+    await page.evaluate(() => __lhmg.orbEl.getAnimations({ subtree: true }).forEach((x) => { x.pause(); x.currentTime = x.effect.getTiming().duration * 0.5; }));
+    await page.waitForTimeout(250);
+    const g = await page.evaluate(() => { const kids = [...__lhmg.orbEl.children], dot = kids.at(-1), orb = kids[0], a = dot.getBoundingClientRect(), b = orb.getBoundingClientRect(); return { n: kids.length, dw: a.width, dcx: a.left + a.width / 2, dcy: a.top + a.height / 2, ocx: b.left + b.width / 2, ocy: b.top + b.height / 2, bg: getComputedStyle(dot).backgroundColor, z: dot.style.zIndex }; });
+    ok(g.dw === 5 && Math.abs(g.dcx - g.ocx) < 0.6 && Math.abs(g.dcy - g.ocy) < 0.6 && g.bg === "rgb(255, 0, 0)" && g.z === "2147483646", `${kind === "invert" ? "色反転" : "色指定"}の玉: 点は玉の中心にあり、玉と一緒に動く`, g);
+    const [c] = await pixels(page, await page.screenshot(), [[g.dcx, g.dcy]]);
+    ok(c[0] > 200 && c[1] < 60 && c[2] < 60, `${kind === "invert" ? "色反転" : "色指定"}の玉の上でも点が赤く見える`, c);
+    await page.screenshot({ path: `/tmp/dot-${kind}.png`, clip: { x: Math.max(0, g.dcx - 80), y: Math.max(0, g.dcy - 40), width: 160, height: 80 } });
+    await ctx.close();
+  }
+  const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330 });
+  await setCfg(page, { ...CFG, orbKind: "invert" });
+  await send(page, { type: "orb", on: true });
+  ok(await page.evaluate(() => __lhmg.orbEl.children.length) === 1, "点の設定がオフなら、点は出ない");
   await ctx.close();
 }
 
