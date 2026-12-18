@@ -157,12 +157,13 @@
     const marks = lines.marks.map((m) => ({ x: m.left + sx, y: m.top + sy, w: m.width, h: m.height, ch: m.ch, el: m.el }));
     const holes = cfg.pc ? holesOf(marks, rects) : [];
     const rows = orbOn ? lines.map((l) => ({ row: l.row, left: l.left + sx, top: l.top + sy, right: l.right + sx, bottom: l.bottom + sy })) : null;
+    const chars = orbOn ? L.collectLines(own, { band: view }).chars.map((c) => ({ left: c.left + sx, right: c.left + c.width + sx, top: c.top + sy, bottom: c.top + c.height + sy, em: parseFloat(getComputedStyle(c.el).fontSize) || c.height })) : null;   // 長い空白を飛ぶために、字の位置
     if (eng) {                                   // 英文の単語: 境目を動かす。足す帯は窓と同じ向き、外す帯は穴と同じ逆向き
       const eb = L.englishBands(lines, lines.words, cov, ratio, cfg.engRatio), doc = (b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) });
       for (const b of eb.add) rects.push(doc(b));
       holes.push(...holesOf(eb.cut.map(doc), rects));
     }
-    span = { rects, holes, marks, lines: rows, top: sy - H, bottom: sy + 2 * H, left: sx - W, right: sx + 2 * W };
+    span = { rects, holes, marks, lines: rows, chars, top: sy - H, bottom: sy + 2 * H, left: sx - W, right: sx + 2 * W };
     drawMarks(marks);
     applyClip();
   }
@@ -336,23 +337,44 @@
         if (a.bottom <= sy || a.top >= sy + H) continue;                         // 画面の一番上の行を探す
         if (hidesTop(r)) setCoverage(coverage === "top" ? "bottom" : "top");     // その行の上半分が見えるように
         const yB = a.top + (a.bottom - a.top) * (1 - frac);
-        return runPass(r - 1, lh, { yA: a.top, yB, cy: (a.top + yB) / 2, left: Math.max(a.left, sx), right: Math.min(a.right, sx + W) });
+        return runPass(r - 1, lh, { yA: a.top, yB, cy: (a.top + yB) / 2, left: Math.max(a.left, sx), right: Math.min(a.right, sx + W), top: a, bottom: a });
       }
       const b = boxOf(rows.get(r + 1));
       if (!b || b.top <= a.top + (a.bottom - a.top) / 2) continue;              // 次の行が真下にない（段の終わりなど）
       const yA = a.top + (a.bottom - a.top) * frac, yB = b.top + (b.bottom - b.top) * (1 - frac), cy = (yA + yB) / 2;
       if (cy < sy || cy > sy + H) continue;
       if (!hidesTop(r)) setCoverage(coverage === "top" ? "bottom" : "top");
-      return runPass(r, lh, { yA, yB, cy, left: Math.max(Math.min(a.left, b.left), sx), right: Math.min(Math.max(a.right, b.right), sx + W) });
+      return runPass(r, lh, { yA, yB, cy, left: Math.max(Math.min(a.left, b.left), sx), right: Math.min(Math.max(a.right, b.right), sx + W), top: a, bottom: b });
     }
     stopOrb(true);
   }
 
+  // 長い空白: 通るところの字と字のあいだが、字の大きさの 3 倍（3em）より空いていれば、そこは動かずに飛ぶ。ふつうの語間の空白では飛ばない。
+  const BLANK = 3;
+  function legsOf(lines, g) {
+    const cs = (span.chars || []).filter((c) => lines.some((l) => c.bottom > l.top && c.top < l.bottom) && c.right > g.left && c.left < g.right).sort((p, q) => p.left - q.left), legs = [];
+    let cur = null, prev = null;
+    for (const c of cs) {
+      if (prev && c.left - prev.right > BLANK * Math.max(prev.em, c.em)) { legs.push(cur); cur = null; }
+      if (!cur) cur = { left: c.left, right: c.right }; else cur.right = Math.max(cur.right, c.right);
+      prev = c;
+    }
+    if (cur) legs.push(cur);
+    return legs.length ? legs : [{ left: g.left, right: g.right }];
+  }
+
   function runPass(r, lh, g, again) {
+    if (cfg.orbHalf && r >= 0) {                               // 半行ずつモード: 1 回目は上の行、2 回目は下の行の横幅
+      const e = again ? g.bottom : g.top;
+      g = { ...g, left: Math.max(e.left, scrollX), right: Math.min(e.right, scrollX + innerWidth) };
+    }
     const speed = Math.max(1, cfg.orbZoom ? cfg.orbSpeed : cfg.orbSpeed / dpr());   // 既定は実ピクセル毎秒（ページを拡大しても画面上の速さは同じ）。orbZoom なら CSS ピクセル毎秒（拡大に合わせて画面上でも速くなる）
     // 大きさは隙間によらず、画面の中のふつうの行の高さ（中央値）から決め（ふつうの隙間での大きさ D0）、設定の倍率を掛ける。
-    const D0 = lh * 1.35 + 4, D = snap(D0 * cfg.orbScale), T = Math.max(0.3, (g.right - g.left) / speed);
-    const inv = cfg.orbKind === "invert", [x0, x1] = cfg.orbDir === "ltr" ? [g.left, g.right] : [g.right, g.left];
+    const D0 = lh * 1.35 + 4, D = snap(D0 * cfg.orbScale);
+    const inv = cfg.orbKind === "invert", ltr = cfg.orbDir === "ltr";
+    const legs = legsOf(cfg.orbHalf && r >= 0 ? [again ? g.bottom : g.top] : [g.top, g.bottom], g);
+    if (!ltr) legs.reverse();
+    const len = legs.reduce((s, l) => s + l.right - l.left, 0), T = Math.max(0.3, len / speed);
     // 玉の中心の高さ。広い隙間（見える高さが、玉の直径とふつうの大きさの両方より大きい）では、玉を 2 つ縦に並べる。
     // 色反転の玉は、重なったところが二重に反転して元に戻る。そこで、重なりの扱い（orbOverlap）で
     //   split（2 回に分ける）: 2 つを同時に流さず、上の玉、下の玉の順に 2 回に分けて流す。
@@ -362,7 +384,12 @@
     const groups = inv && cfg.orbOverlap === "split" ? cys.map((c) => [c]) : [cys];
     const [R, G, B] = [16, 8, 0].map((k) => (parseInt(cfg.orbFill.slice(1), 16) >> k) & 255);
     const fill = inv ? "background:#fff;mix-blend-mode:difference" : `background:rgba(${R},${G},${B},${cfg.orbAlpha / 100})`;   // 色反転: 白い円を difference で重ねる。色指定: 半透明の円
-    const fade = [{ offset: 0.06, opacity: 1 }, { offset: 0.94, opacity: 1 }], timing = { duration: T * 1000, easing: "linear", fill: "both" };
+    // 動きの位置と時刻。区間の中は一定の速さ、長い空白は同じ時刻の 2 つのキーフレームで飛ぶ。
+    const pts = []; let acc = 0;
+    for (const l of legs) { pts.push({ x: ltr ? l.left : l.right, t: acc / len }, { x: ltr ? l.right : l.left, t: (acc + l.right - l.left) / len }); acc += l.right - l.left; }
+    const keys = (f, from, to) => [{ ...f(pts[0].x), opacity: 0, offset: 0 }, ...pts.slice(1, -1).map((p) => ({ ...f(p.x), offset: p.t })), { ...f(pts[pts.length - 1].x), opacity: 0, offset: 1 }]
+      .concat([{ opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.94 }]).sort((a, b) => a.offset - b.offset);
+    const timing = { duration: T * 1000, easing: "linear", fill: "both" };
     const sweep = (i) => {
       const group = groups[i], frag = document.createDocumentFragment();
       // 色反転の玉は、2 つあっても 1 つの形（円の和）にして一度だけ重ねる。色指定の玉は 1 つずつ。
@@ -371,7 +398,7 @@
         const circles = cs.map((cy) => `M0 ${cy - top}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("");
         orb.style.cssText = `all:initial;position:absolute;left:0;top:${top}px;width:${D}px;height:${h}px;display:block;z-index:${Z - 1};will-change:transform;${fill};` +
           (cs.length > 1 ? `clip-path:path('${circles}')` : "border-radius:50%");
-        orb.animate([{ transform: `translateX(${x0 - D / 2}px)`, opacity: 0 }, ...fade, { transform: `translateX(${x1 - D / 2}px)`, opacity: 0 }], timing);
+        orb.animate(keys((x) => ({ transform: `translateX(${x - D / 2}px)` })), timing);
         frag.appendChild(orb);
       }
       // きらめき（色指定の玉だけ。色反転の玉は、下の字がそのまま反転する）: 玉の通る帯の中に見えている字を 1 字ずつ測り、
@@ -393,22 +420,22 @@
           ink.appendChild(d);
         }
         const clip = (x) => `path('${group.map((cy) => `M${x - D / 2} ${cy}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("")}')`;
-        ink.style.clipPath = clip(x0);
-        ink.animate([{ clipPath: clip(x0), opacity: 0 }, ...fade, { clipPath: clip(x1), opacity: 0 }], timing);
+        ink.style.clipPath = clip(pts[0].x);
+        ink.animate(keys((x) => ({ clipPath: clip(x) })), timing);
         frag.appendChild(ink);
       }
       if (cfg.orbDot) {                                        // 玉の中心の小さな点。赤に白の縁で、反転した円の上でも半透明の円の上でも見える
         for (const cy of group) {
           const dot = document.createElement("div");
           dot.style.cssText = `all:initial;position:absolute;left:0;top:${cy - DOT / 2}px;width:${DOT}px;height:${DOT}px;display:block;border-radius:50%;z-index:${Z - 1};will-change:transform;background:#f00;box-shadow:0 0 0 1px #fff`;
-          dot.animate([{ transform: `translateX(${x0 - DOT / 2}px)`, opacity: 0 }, ...fade, { transform: `translateX(${x1 - DOT / 2}px)`, opacity: 0 }], timing);
+          dot.animate(keys((x) => ({ transform: `translateX(${x - DOT / 2}px)` })), timing);
           frag.appendChild(dot);
         }
       }
       orbEl.replaceChildren(frag);
       orbTimer = setTimeout(() => {
         if (i + 1 < groups.length) return sweep(i + 1);        // 同じ隙間の次の玉（2 回に分けるとき）
-        if (cfg.orbTwice && !again) {                          // 2 回ずつ動かす: 同じ隙間をもう一度同じように流す。あいだの間（orbPause）は、玉を消すだけで、上下とも覆わない
+        if (cfg.orbHalf && !again) {                          // 2 回ずつ動かす: 同じ隙間をもう一度同じように流す。あいだの間（orbPause）は、玉を消すだけで、上下とも覆わない
           if (cfg.orbPause > 0) orbEl.replaceChildren();
           orbTimer = setTimeout(() => runPass(r, lh, g, true), cfg.orbPause);
           return;

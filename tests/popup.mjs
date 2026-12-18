@@ -231,10 +231,10 @@ ok(await page.isChecked("#orbZoom"), "「玉の速度をページ拡大に合わ
 await page.uncheck("#orbZoom");
 ok((await page.evaluate(() => __saved.at(-1))).orbZoom === false, "ページ拡大に合わせるをオフにすると保存される");
 await page.check("#orbZoom");
-ok(!(await page.isChecked("#orbTwice")) && await page.isVisible("#orbTwice"), "「同じ行を 2 回ずつ動かす」があり、最初はオフ");
-await page.check("#orbTwice");
-ok((await page.evaluate(() => __saved.at(-1))).orbTwice === true, "2 回ずつ動かすが保存される");
-await page.uncheck("#orbTwice");
+ok(!(await page.isChecked("#orbHalf")) && await page.isVisible("#orbHalf") && (await page.locator("#orbHalf").locator("xpath=..").innerText()).trim() === "半行ずつモード", "「半行ずつモード」があり、最初はオフ");
+await page.check("#orbHalf");
+ok((await page.evaluate(() => __saved.at(-1))).orbHalf === true, "半行ずつモードが保存される");
+await page.uncheck("#orbHalf");
 ok((await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), "横にはみ出さない", await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]));
 
 await page.screenshot({ path: path.join(root, "screenshots/popup-fill.png"), fullPage: true });      // 色指定
