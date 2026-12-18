@@ -9,7 +9,7 @@
 
   const D = {
     mode: 0, ca: "#ffa000", cb: "#00288c", wa: 5, wb: 5,
-    speed: 10, aa: true, rot: true, rotSpeed: 5, solid: false, sc: "#006080", pa: true, pb: true, pc: false, eng: false, engRatio: 70, orbSpeed: 150, orbScale: 1, orbColor: "#ff5000", orbDir: "rtl", orbPause: 100, orbKind: "fill", orbFill: "#0000ff", orbAlpha: 80, orbOverlap: "half", orbDot: false, orbZoom: true, orbInk: false, orbHalf: false, orbAll: false,
+    speed: 10, aa: true, rot: true, rotSpeed: 5, solid: true, sc: "#006080", pa: true, pb: true, pc: false, eng: false, engRatio: 70, orbSpeed: 150, orbScale: 1.7, orbColor: "#ff5000", orbDir: "rtl", orbPause: 100, orbKind: "fill", orbFill: "#0000ff", orbAlpha: 80, orbOverlap: "half", orbDot: false, orbZoom: true, orbInk: false, orbHalf: false, orbAll: false,
     rndFlow: false, rndRot: false, rndWander: false,
   };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

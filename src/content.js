@@ -463,7 +463,7 @@
         const a = a0 = orb.animate(keys((x) => ({ transform: `translateX(${x - D / 2}px)` })), timing);
         frag.appendChild(orb);
       }
-      let h0 = null;
+      let h0 = null, inkSync = null;
       if (cfg.orbAll) { restOn = true; measure(); h0 = cutHole(group, D, pts, timing); }   // 重ねを出し、窓を交互の半分に戻す
       // きらめき（色指定の玉だけ。色反転の玉は、下の字がそのまま反転する）: 玉の通る帯の中に見えている字を 1 字ずつ測り、
       // その位置に同じ書体・大きさの字をきらめきの色で置いて、玉の円で切り抜く。字の位置はページの実際の配置から測る。
@@ -493,8 +493,8 @@
         ink.appendChild(chars);
         const back = chars.animate(pts.map((p) => ({ transform: `translateX(${D / 2 - p.x}px)`, offset: p.t })), timing);
         const lens = ink.animate(keys((x) => ({ transform: `translateX(${x - D / 2}px)` })), timing);
-        if (a0) { lens.startTime = a0.startTime; back.startTime = a0.startTime; }
         frag.appendChild(ink);
+        inkSync = [lens, back];
       }
       if (cfg.orbDot) {                                        // 玉の中心の小さな点。赤に白の縁で、反転した円の上でも半透明の円の上でも見える
         for (const cy of group) {
@@ -505,6 +505,8 @@
         }
       }
       orbEl.replaceChildren(frag);
+      // 文書に入れる前に作った動きは止まっている（startTime が null）ので、入れてから玉と開始時刻をそろえる。そろえないと、丸い窓が始まりの位置に止まったまま、玉と違うところの字を見せる
+      if (inkSync && a0) for (const an of inkSync) { an.startTime = a0.startTime; an.play(); }
       if (h0) { if (a0) h0.startTime = a0.startTime; h0.play(); }
       orbTimer = setTimeout(() => {
         if (i + 1 < groups.length) return sweep(i + 1);        // 同じ隙間の次の玉（2 回に分けるとき）

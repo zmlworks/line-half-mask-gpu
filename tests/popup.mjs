@@ -101,7 +101,7 @@ await page.click("#pick");
 ok(await page.textContent("#pick") === "クリックで色反転の玉モード" && !(await page.evaluate(() => __closed)), "もう一度押すと終了（閉じない）");
 
 // 単色モード
-ok(await page.isDisabled("#scR") && (await page.inputValue("#scR")) === "0" && (await page.inputValue("#scG")) === "96" && (await page.inputValue("#scB")) === "128", "単色モードは最初はオフで、色は濃い水色（R 0 G 96 B 128）");
+ok(await page.isChecked("#solid") && await page.isEnabled("#scR") && (await page.inputValue("#scR")) === "0" && (await page.inputValue("#scG")) === "96" && (await page.inputValue("#scB")) === "128", "単色モードは最初はオン（1.0.106 から）で、色は濃い水色（R 0 G 96 B 128）");
 await page.check("#solid");
 ok(await page.isEnabled("#scR"), "単色モードをオンにすると色の欄が使える");
 await page.fill("#scR", "17"); await page.dispatchEvent("#scR", "change"); await page.fill("#scG", "34"); await page.dispatchEvent("#scG", "change"); await page.fill("#scB", "51"); await page.dispatchEvent("#scB", "change");
@@ -141,7 +141,7 @@ await page.fill("#orbPause", "0"); await page.dispatchEvent("#orbPause", "change
 await page.fill("#orbSpeed", "500"); await page.dispatchEvent("#orbSpeed", "change");
 
 // 玉の大きさ
-ok((await page.inputValue("#orbScale")) === "1", "玉の大きさの既定は 1 倍");
+ok((await page.inputValue("#orbScale")) === "1.7", "玉の大きさの既定は 1.7 倍（1.0.106 から）");
 await page.fill("#orbScale", "1.75"); await page.dispatchEvent("#orbScale", "change");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbScale === 1.8 && (await page.inputValue("#orbScale")) === "1.8", "玉の大きさが保存される（0.1 刻み）", last.orbScale);
