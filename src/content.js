@@ -9,7 +9,7 @@
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
   const Z = 2147483647, DOT = 5, COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
   let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, pick = false, lockEl = null, marksEl = null;
-  let orbOn = false, orbWait = false, restEl = null, orbEl = null, inkEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
+  let stripeCopies = [], orbOn = false, orbWait = false, restEl = null, orbEl = null, inkEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
   let host = null, wrap = null, stage = null, restOn = false, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
 
@@ -235,6 +235,7 @@
   function onScroll(e) {
     if (!host || fs) return;
     if (e.target !== document) return schedule(MIN_GAP);
+    for (const c of stripeCopies) { if (!c.cp.isConnected) continue; c.cp.style.left = parseFloat(c.cp.style.left) + scrollX - c.sx + "px"; c.cp.style.top = parseFloat(c.cp.style.top) + scrollY - c.sy + "px"; c.sx = scrollX; c.sy = scrollY; }   // 縞は画面に固定なので、虫眼鏡の中の写しもスクロールぶんずらす
     const de = document.documentElement;
     const edge = (s, size, from, to, max) => (s - from < size * MARGIN && from > 0) || (to - (s + size) < size * MARGIN && to < max);
     if (!span || edge(scrollY, innerHeight, span.top, span.bottom, de.scrollHeight) || edge(scrollX, innerWidth, span.left, span.right, de.scrollWidth)) schedule(MIN_GAP);
@@ -499,15 +500,23 @@
       if (cfg.orbDot) {                                        // 玉の中心の小さな点。赤に白の縁で、反転した円の上でも半透明の円の上でも見える
         for (const cy of group) {
           const dot = document.createElement("div");
-          dot.style.cssText = `all:initial;position:absolute;left:0;top:${cy - DOT / 2}px;width:${DOT}px;height:${DOT}px;display:block;border-radius:50%;z-index:${Z - 1};will-change:transform;background:#f00;box-shadow:0 0 0 1px #fff`;
+          dot.style.cssText = `all:initial;position:absolute;left:0;top:${cy - DOT / 2}px;width:${DOT}px;height:${DOT}px;display:block;border-radius:50%;z-index:${cfg.orbMag > 1 ? Z + 2 : Z - 1};will-change:transform;background:#f00;box-shadow:0 0 0 1px #fff`;
           dot.animate(keys((x) => ({ transform: `translateX(${x - DOT / 2}px)` })), timing);
           frag.appendChild(dot);
         }
       }
+      let m0 = [];
+      if (cfg.orbMag > 1) m0 = addLens(frag, group, D, pts, keys, timing, inv);   // 虫眼鏡
       orbEl.replaceChildren(frag);
       // 文書に入れる前に作った動きは止まっている（startTime が null）ので、入れてから玉と開始時刻をそろえる。そろえないと、丸い窓が始まりの位置に止まったまま、玉と違うところの字を見せる
       if (inkSync && a0) for (const an of inkSync) { an.startTime = a0.startTime; an.play(); }
       if (h0) { if (a0) h0.startTime = a0.startTime; h0.play(); }
+      for (const an of m0) { if (a0) an.startTime = a0.startTime; an.play(); }   // 虫眼鏡も、文書に入れてから玉と開始時刻をそろえる
+      stripeCopies = [];
+      if (m0.stripes) for (const c of lensStripeAnims(orbEl)) {          // 縞の写しは、文書に入れてから板の動きを写して、板と開始時刻をそろえる
+        for (const a of c.src) { const an = c.cp.animate(a.effect.getKeyframes(), a.effect.getTiming()); an.startTime = a.startTime; if (a.playState === "paused") an.pause(); }
+        stripeCopies.push(c);
+      }
       orbTimer = setTimeout(() => {
         if (i + 1 < groups.length) return sweep(i + 1);        // 同じ隙間の次の玉（2 回に分けるとき）
         if (cfg.orbHalf && !again) {                          // 2 回ずつ動かす: 同じ隙間をもう一度同じように流す。あいだの間（orbPause）は、玉を消すだけで、上下とも覆わない
@@ -530,6 +539,100 @@
       }, T * 1000);
     };
     sweep(0);
+  }
+
+  // ---- 虫眼鏡（orbMag）----
+  // 玉に重なった部分の字を、玉の中心 (cx(t), cy) のまわりに Zm 倍に拡大して見せる。
+  // 玉と同じ大きさの丸い窓（overflow: hidden、border-radius: 50%）を玉と同じ transform で動かし、中の拡大層（文書の座標に置いた字と半行マスク）を
+  // 原点（文書の左上）を基準に scale(Zm) して translate(R - Zm・cx(t), cy・(1 - Zm)) で動かす。文書の点 (px, py) は窓の中の (R + (px - cx)・Zm, R + (py - cy)・Zm) に来る。
+  // どれも transform だけで、毎フレームの JavaScript はない。窓は不透明な地（後ろの実際の背景色）にして、下の元の字が二重に見えないようにする。
+  // 窓はマスクの窓・重ねより上（Z + 1）に置くので、円の外の見え方は変わらず、円の中は拡大した字と、同じ割合で拡大した半行マスク（同じ隠れる半分、同じ見た目）になる。
+  // 広い隙間で玉が 2 つのときは窓も 2 つ作り、あとから描く窓から先の円を静的な clip-path で抜いて、重なったところを二重に描かない。
+  function addLens(frag, group, D, pts, keys, timing, inv) {
+    const Zm = cfg.orbMag, R = D / 2, made = [], sx = scrollX, sy = scrollY;
+    const colored = !inv || cfg.orbInk;                      // 重なった文字色で見せるとき（色指定の玉、または色反転で文字色を指定）
+    const top = Math.min(...group) - D, bottom = Math.max(...group) + D;
+    const chars = L.collectLines(own, { band: { left: -sx - D, top: top - sy, right: innerWidth - sx + D, bottom: bottom - sy } }).chars;
+    const bg = bgOf(document.elementFromPoint(Math.max(0, Math.min(innerWidth - 1, (pts[0].x + pts[pts.length - 1].x) / 2 - sx)), Math.max(0, Math.min(innerHeight - 1, group[0] - sy))));
+    const cover = lensCover();
+    group.forEach((cy, k) => {
+      const lens = document.createElement("div");
+      lens.style.cssText = "all:initial;position:absolute;left:0;top:" + (cy - R) + "px;width:" + D + "px;height:" + D + "px;display:block;pointer-events:none;overflow:hidden;border-radius:50%;will-change:transform;z-index:" + (Z + 1) + ";background:" + bg + ";" +
+        (k ? "clip-path:path(evenodd,'M0 0H" + D + "V" + D + "H0Z" + group.slice(0, k).map((c) => "M0 " + (c - cy + R) + "a" + R + " " + R + " 0 1 0 " + D + " 0a" + R + " " + R + " 0 1 0 " + -D + " 0").join("") + "')" : "");
+      const zoom = document.createElement("div");
+      zoom.style.cssText = "all:initial;position:absolute;left:0;top:" + (R - cy) + "px;width:1px;height:1px;display:block;transform-origin:0 0;will-change:transform";
+      const styles = new Map();
+      for (const c of chars) {
+        let st = styles.get(c.el);
+        if (!st) styles.set(c.el, st = getComputedStyle(c.el));
+        const d = document.createElement("div");
+        css(d, "all:initial;position:absolute;left:" + (c.left + sx) + "px;top:" + (c.top + sy) + "px;display:block;white-space:pre;color:" + (colored ? cfg.orbColor : st.color) + ";line-height:" + c.height + "px;" +
+          "font-family:" + st.fontFamily + ";font-size:" + st.fontSize + ";font-weight:" + st.fontWeight + ";font-style:" + st.fontStyle);
+        d.textContent = c.ch;
+        zoom.appendChild(d);
+      }
+      zoom.appendChild(cover.node.cloneNode(true));
+      lens.appendChild(zoom);
+      frag.appendChild(lens);
+      made.push(lens.animate(keys((x) => ({ transform: "translateX(" + (x - R) + "px)" })), timing));
+      made.push(zoom.animate(pts.map((p) => ({ transform: "translate(" + (R - Zm * p.x) + "px," + cy * (1 - Zm) + "px) scale(" + Zm + ")", offset: p.t })), timing));
+    });
+    made.stripes = cover.stripes;
+    return made;
+  }
+
+  // 後ろの実際の背景色。要素から親へ、透明でない背景を探す。どれも透明なら白。
+  function bgOf(el) {
+    for (; el && el.nodeType === 1; el = el.parentElement) {
+      const c = getComputedStyle(el).backgroundColor, m = c.match(/[\d.]+/g);
+      if (m && (m.length < 4 || +m[3] > 0)) return c;
+    }
+    return "#fff";
+  }
+
+  // 虫眼鏡の中の半行マスク。マスクの窓と同じ四角（span.rects、文書の座標）を、単色なら単色で、縞なら縞の板の写しで塗る。
+  // 四角ごとに overflow: hidden の箱にして、その中に文書の座標のまま縞の写しを置く（clip-path は使わない）。拡大層と一緒に拡大される。
+  // 縞の写しは、画面に固定の縞の板をスクロールぶんずらして置き、板と同じ動きを写す。span.holes（句点の穴）は、その四角を穴のところで分けて抜く。
+  function lensCover() {
+    const node = document.createElement("div"), sx = scrollX, sy = scrollY;
+    node.style.cssText = "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;display:block";
+    const pieces = [];
+    for (const r of span.rects) {
+      let parts = [[r.x, r.x + r.w]];
+      for (const h of span.holes) {
+        if (h.y >= r.y + r.h || h.y + h.h <= r.y) continue;
+        parts = parts.flatMap(([a, b]) => h.x >= b || h.x + h.w <= a ? [[a, b]] : [[a, Math.max(a, h.x)], [Math.min(b, h.x + h.w), b]].filter(([p, q]) => q - p > 0.01));
+      }
+      for (const [a, b] of parts) pieces.push({ x: a, y: r.y, w: b - a, h: r.h });
+    }
+    const stripes = !cfg.solid && stage;
+    for (const r of pieces) {
+      const d = document.createElement("div");
+      d.style.cssText = "all:initial;position:absolute;left:" + r.x + "px;top:" + r.y + "px;width:" + r.w + "px;height:" + r.h + "px;display:block;overflow:hidden;" + (stripes ? "" : "background:" + (cfg.solid ? cfg.sc : restBg()));
+      if (stripes) {
+        const cp = stage.cloneNode(false);
+        cp.style.position = "absolute";
+        cp.style.left = sx + parseFloat(stage.style.left) - r.x + "px";
+        cp.style.top = sy + parseFloat(stage.style.top) - r.y + "px";
+        d.appendChild(cp);
+      }
+      node.appendChild(d);
+    }
+    return { node, stripes };
+  }
+
+  // 縞の写しに、縞の板の動き（キーフレーム）を写す。開始時刻はあとで板とそろえる。
+  function lensStripeAnims(frag) {
+    const out = [], src = stage ? stage.getAnimations() : [];
+    for (const lens of frag.children) {
+      if (lens.style.zIndex !== String(Z + 1)) continue;
+      for (const d of lens.firstChild.lastChild.children) {
+        const cp = d.firstChild;
+        if (!cp) continue;
+        out.push({ cp, src, sx: scrollX, sy: scrollY });
+      }
+    }
+    return out;
   }
 
   // ---- 操作 ----
