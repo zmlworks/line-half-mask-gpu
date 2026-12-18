@@ -9,7 +9,7 @@
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
   const Z = 2147483647, DOT = 5, COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
   let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, pick = false, lockEl = null, marksEl = null;
-  let orbOn = false, orbEl = null, inkEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
+  let orbOn = false, orbWait = false, orbEl = null, inkEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
   let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
 
@@ -149,15 +149,16 @@
     measures++;
     const W = innerWidth, H = innerHeight, sx = scrollX, sy = scrollY;
     const view = { left: -W, top: -H, right: 2 * W, bottom: 2 * H };
-    const punct = cfg.pa || cfg.pb || cfg.pc, eng = cfg.eng && coverage !== "full";
+    const cov = orbWait ? "full" : coverage;                     // 次の行までの間は、上下とも覆う
+    const punct = cfg.pa || cfg.pb || cfg.pc, eng = cfg.eng && cov !== "full";
     const lines = L.collectLines(own, punct || eng ? { view, punct, eng } : null);
-    const bands = L.bands(lines, view, coverage, ratio);
+    const bands = L.bands(lines, view, cov, ratio);
     const rects = bands.map((b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) }));
     const marks = lines.marks.map((m) => ({ x: m.left + sx, y: m.top + sy, w: m.width, h: m.height, ch: m.ch, el: m.el }));
     const holes = cfg.pc ? holesOf(marks, rects) : [];
     const rows = orbOn ? lines.map((l) => ({ row: l.row, left: l.left + sx, top: l.top + sy, right: l.right + sx, bottom: l.bottom + sy })) : null;
     if (eng) {                                   // 英文の単語: 境目を動かす。足す帯は窓と同じ向き、外す帯は穴と同じ逆向き
-      const eb = L.englishBands(lines, lines.words, coverage, ratio, cfg.engRatio), doc = (b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) });
+      const eb = L.englishBands(lines, lines.words, cov, ratio, cfg.engRatio), doc = (b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) });
       for (const b of eb.add) rects.push(doc(b));
       holes.push(...holesOf(eb.cut.map(doc), rects));
     }
@@ -277,8 +278,16 @@
   // 1 回流れ終わるたびに上下を入れ替える（隙間が 1 行下に移る）。画面の下まで来たら終わり、上下は始める前の向きに戻す。
     const hidesTop = (r) => (r % 2 === 0) !== (coverage === "bottom");
 
+  // 次の行までの間（orbPause）を終える。待っている途中なら、上下とも覆った窓を交互の半分に戻す。
+  function endWait() {
+    if (!orbWait) return;
+    orbWait = false;
+    if (host && !fs && half()) measure();
+  }
+
   function stopOrb(restore) {
     clearTimeout(orbTimer);
+    endWait();
     if (orbEl) { orbEl.remove(); orbEl = null; }
     if (!orbOn) return;
     orbOn = false;
@@ -340,7 +349,7 @@
   }
 
   function runPass(r, lh, g) {
-    const speed = Math.max(1, cfg.orbSpeed / dpr());
+    const speed = Math.max(1, cfg.orbZoom ? cfg.orbSpeed : cfg.orbSpeed / dpr());   // 既定は実ピクセル毎秒（ページを拡大しても画面上の速さは同じ）。orbZoom なら CSS ピクセル毎秒（拡大に合わせて画面上でも速くなる）
     // 大きさは隙間によらず、画面の中のふつうの行の高さ（中央値）から決め（ふつうの隙間での大きさ D0）、設定の倍率を掛ける。
     const D0 = lh * 1.35 + 4, D = snap(D0 * cfg.orbScale), T = Math.max(0.3, (g.right - g.left) / speed);
     const inv = cfg.orbKind === "invert", [x0, x1] = cfg.orbDir === "ltr" ? [g.left, g.right] : [g.right, g.left];
@@ -399,8 +408,13 @@
       orbEl.replaceChildren(frag);
       orbTimer = setTimeout(() => {
         if (i + 1 < groups.length) return sweep(i + 1);        // 同じ隙間の次の玉（2 回に分けるとき）
-        if (cfg.orbPause > 0) orbEl.replaceChildren();         // 次の行へ飛ぶまでの間（orbPause）は、玉を消しておく
+        if (cfg.orbPause > 0) {                                // 次の行へ飛ぶまでの間（orbPause）は、玉を消して、上下とも覆う（Android 版と同じ）
+          orbEl.replaceChildren();
+          orbWait = true;
+          measure();
+        }
         orbTimer = setTimeout(() => {
+          endWait();                                           // 間が終わったら、交互の半分に戻す
           orbRow = r + 1;
           setCoverage(coverage === "top" ? "bottom" : "top");  // 交替: 次の隙間は 1 行下
           nextPass(false);

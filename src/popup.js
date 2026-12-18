@@ -1,7 +1,7 @@
 // 設定の画面。縞の設定は storage に保存し、開いているタブへすぐ反映する。マスクの操作はいまのタブだけ（background 経由）。
 const api = globalThis.browser || globalThis.chrome;
 const E = StripeWanderEngine, $ = (id) => document.getElementById(id);
-const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale", "orbPause", "orbAlpha"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng", "orbDot"], COL = ["ca", "cb", "sc", "orbColor", "orbFill"], RGB = ["R", "G", "B"];
+const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale", "orbPause", "orbAlpha"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng", "orbDot", "orbZoom"], COL = ["ca", "cb", "sc", "orbColor", "orbFill"], RGB = ["R", "G", "B"];
 const INV = { full: "off", off: "full", top: "bottom", bottom: "top" }, NAME = { off: "オフ", full: "オン（全行）", top: "上半分から交互", bottom: "下半分から交互" };
 let cfg = Object.assign(E.defaults(), { ratio: 50 }), cur = null;
 
@@ -24,6 +24,7 @@ function showState(s) {
 function show() {
   $("mode").checked = cfg.mode === 1;
   NUM.forEach((k) => { $(k).value = cfg[k]; });
+  $("orbSpeedRange").value = cfg.orbSpeed;
   CHK.forEach((k) => { $(k).checked = cfg[k]; });
   COL.forEach((k) => {
     const v = parseInt(cfg[k].slice(1), 16);
@@ -59,6 +60,9 @@ $("help").onclick = (e) => { e.preventDefault(); api.runtime.openOptionsPage(); 
 ["orbDir", "orbKind", "orbOverlap"].forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
 $("full").onclick = () => ask({ type: "fullscreen" }).then((s) => { showState(s); if (s && s.fs) close(); });
 $("mode").onchange = () => { cfg.mode = $("mode").checked ? 1 : 0; save(); };
+// 玉の動く速度のレバー: 動かしているあいだは数字だけ合わせ、離したときに保存する。
+$("orbSpeedRange").oninput = () => { $("orbSpeed").value = $("orbSpeedRange").value; };
+$("orbSpeedRange").onchange = () => { cfg.orbSpeed = $("orbSpeedRange").value; save(); };
 NUM.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
 CHK.forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).checked; save(); }; });
 COL.forEach((k) => RGB.forEach((c) => { $(k + c).onchange = () => {

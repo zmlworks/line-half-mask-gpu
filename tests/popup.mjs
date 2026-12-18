@@ -20,7 +20,7 @@ const stub = `
       }, openOptionsPage: async () => { __opened++; } } };
   })();`;
 const browser = await firefox.launch();
-const ctx = await browser.newContext({ viewport: { width: 310, height: 760 }, deviceScaleFactor: 2 });
+const ctx = await browser.newContext({ viewport: { width: 350, height: 760 }, deviceScaleFactor: 2 });
 const page = await ctx.newPage();
 await page.addInitScript(stub);
 await page.goto("file://" + path.join(root, "src/popup.html"));
@@ -101,7 +101,7 @@ await page.click("#pick");
 ok(await page.textContent("#pick") === "クリックで色反転の玉モード" && !(await page.evaluate(() => __closed)), "もう一度押すと終了（閉じない）");
 
 // 単色モード
-ok(await page.isDisabled("#scR") && (await page.inputValue("#scR")) === "0" && (await page.inputValue("#scG")) === "0" && (await page.inputValue("#scB")) === "0", "単色モードは最初はオフで、色は黒（R 0 G 0 B 0）");
+ok(await page.isDisabled("#scR") && (await page.inputValue("#scR")) === "0" && (await page.inputValue("#scG")) === "96" && (await page.inputValue("#scB")) === "128", "単色モードは最初はオフで、色は濃い水色（R 0 G 96 B 128）");
 await page.check("#solid");
 ok(await page.isEnabled("#scR"), "単色モードをオンにすると色の欄が使える");
 await page.fill("#scR", "17"); await page.dispatchEvent("#scR", "change"); await page.fill("#scG", "34"); await page.dispatchEvent("#scG", "change"); await page.fill("#scB", "51"); await page.dispatchEvent("#scB", "change");
@@ -200,6 +200,27 @@ await page.click("#help");
 ok(await page.evaluate(() => __opened) === 1 && await page.evaluate(() => __closed), "リンクでヘルプのページを開いてポップアップを閉じる");
 await page.fill("#wb", "5"); await page.dispatchEvent("#wb", "change"); await page.fill("#wa", "5"); await page.dispatchEvent("#wa", "change");
 await page.waitForTimeout(1400);      // 「コピーしました」が元に戻るのを待つ
+// 並び: 操作 → 玉の動く速度（レバー）→ ページ拡大に合わせる → 次の行までの間 → 単色モードと色 → マスクの割合 → 玉の設定 → 句点 → 縞の設定
+const order = await page.evaluate(() => ["#pick", "#orbSpeedRange", "#orbZoom", "#orbPause", "#solid", "#scR", "#ratio", "#orbKind", "#pa", "#wa"].map((q) => {
+  const e = document.querySelector(q); let y = 0; for (let n = e; n; n = n.offsetParent) y += n.offsetTop; return y;
+}));
+ok(order.every((y, i) => i === 0 || y > order[i - 1]), "並びは、操作、玉の動く速度、ページ拡大に合わせる、次の行までの間、単色、マスクの割合、玉の設定、句点、縞の設定の順", order);
+const rg = await page.evaluate(() => { const e = document.querySelector("#orbSpeedRange"); return { type: e.type, min: e.min, max: e.max, step: e.step, w: e.getBoundingClientRect().width, v: e.value }; });
+ok(rg.type === "range" && rg.min === "20" && rg.max === "5000" && rg.step === "1" && rg.v === "500" && rg.w > 60, "玉の動く速度はレバー（20〜5000、きざみ 1）", rg);
+await page.evaluate(() => { const e = document.querySelector("#orbSpeedRange"); e.value = "1230"; e.dispatchEvent(new Event("input")); });
+ok((await page.inputValue("#orbSpeed")) === "1230", "レバーを動かすと数字も変わる");
+await page.dispatchEvent("#orbSpeedRange", "change");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbSpeed === 1230, "レバーを離すと速さが保存される", last.orbSpeed);
+await page.fill("#orbSpeed", "777"); await page.dispatchEvent("#orbSpeed", "change");
+ok((await page.inputValue("#orbSpeedRange")) === "777" && (await page.evaluate(() => __saved.at(-1))).orbSpeed === 777, "数字で入れるとレバーも合う");
+await page.fill("#orbSpeed", "500"); await page.dispatchEvent("#orbSpeed", "change");
+ok(!(await page.isChecked("#orbZoom")), "「玉の速度をページ拡大に合わせる」は最初はオフ");
+await page.check("#orbZoom");
+ok((await page.evaluate(() => __saved.at(-1))).orbZoom === true, "ページ拡大に合わせるが保存される");
+await page.uncheck("#orbZoom");
+ok((await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), "横にはみ出さない", await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]));
+
 await page.screenshot({ path: path.join(root, "screenshots/popup-fill.png"), fullPage: true });      // 色指定
 await page.selectOption("#orbKind", "invert"); await page.dispatchEvent("#orbKind", "change");
 await page.check("#orbDot");
