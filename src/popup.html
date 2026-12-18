@@ -35,7 +35,7 @@
 <div class="pad" role="radiogroup" aria-label="操作（矢印キーでも）">
   <button type="button" tabindex="-1" role="radio" data-cov="top" data-dir="up">上半分</button>
   <button type="button" tabindex="-1" role="radio" data-cov="off" data-dir="left">オフ</button>
-  <button type="button" id="inv" tabindex="-1" data-dir="mid" title="反転" aria-label="反転"><svg viewBox="0 0 48 24" width="38" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8H20M16 4l4 4-4 4M21 16H4M8 12l-4 4 4 4M30 21V4M26 8l4-4 4 4M40 3V20M36 16l4 4 4-4"/></svg></button>
+  <button type="button" id="inv" tabindex="-1" data-dir="mid" title="反転" aria-label="反転">↔↕</button>
   <button type="button" tabindex="-1" role="radio" data-cov="full" data-dir="right">オン</button>
   <button type="button" tabindex="-1" role="radio" data-cov="bottom" data-dir="down">下半分</button>
 </div>
@@ -61,7 +61,8 @@
   <label>玉が重なるとき <select id="orbOverlap"><option value="half">上下の半円</option><option value="split">2 回に分ける</option></select></label>
 </div>
 <div class="row" id="rowFill"><span>玉の色（RGB）</span><span class="rgb"><span>R</span> <input type="number" id="orbFillR" min="0" max="255" aria-label="玉の色 R"> <span>G</span> <input type="number" id="orbFillG" min="0" max="255" aria-label="玉の色 G"> <span>B</span> <input type="number" id="orbFillB" min="0" max="255" aria-label="玉の色 B"></span><label>不透明度 <input type="number" id="orbAlpha" min="5" max="100" style="width:3.6em"> %</label></div>
-<div class="row" id="rowSpark"><span>きらめきの色（RGB）</span><span class="rgb"><span>R</span> <input type="number" id="orbColorR" min="0" max="255" aria-label="きらめきの色 R"> <span>G</span> <input type="number" id="orbColorG" min="0" max="255" aria-label="きらめきの色 G"> <span>B</span> <input type="number" id="orbColorB" min="0" max="255" aria-label="きらめきの色 B"></span></div>
+<div class="row" id="rowInk"><label><input type="checkbox" id="orbInk"> 文字色を指定（色反転）</label></div>
+<div class="row" id="rowSpark"><span id="sparkLabel">きらめきの色（RGB）</span><span class="rgb"><span>R</span> <input type="number" id="orbColorR" min="0" max="255" aria-label="きらめきの色 R"> <span>G</span> <input type="number" id="orbColorG" min="0" max="255" aria-label="きらめきの色 G"> <span>B</span> <input type="number" id="orbColorB" min="0" max="255" aria-label="きらめきの色 B"></span></div>
 <div class="row"><label><input type="checkbox" id="orbDot"> 玉の中心に点を出す</label></div>
 <div class="row"><label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" style="width:3.6em"> 倍</label></div>
 <p class="note">色反転は、玉の下の字も含めて後ろの色を反転する円。色指定は半透明の円で、下の字がきらめきの色で光る。「クリックで色反転の玉モード」で始める。上下モードで、見える隙間を流れる。1 回ごとに上下を交替して 1 行ずつ下へ（画面の下で終了）</p>

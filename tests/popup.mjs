@@ -78,8 +78,8 @@ ok((await page.getAttribute("#mode", "type")) === "checkbox" && mode.y < (await 
 ok(!(await page.locator("#mode").locator("xpath=ancestor::div[1]").innerText()).match(/(白黒|二色)モード.*(白|黒)/s) && !text.includes("白と黒で") , "二色モードの説明は無い");
 for (const id of ["#angle", "#dir", "#rotCw"]) ok(await page.locator(id).count() === 0, `${id}（角度・向きの設定）は無い`);
 
-// 反転ボタンは文字でなく記号（SVG）。ツールチップは「反転」
-ok((await page.innerText("#inv")).trim() === "" && await page.locator("#inv svg").count() === 1 && await page.getAttribute("#inv", "title") === "反転", "反転ボタンは記号（SVG）で、ツールチップは「反転」");
+// 反転ボタンは「↔↕」（1.0.101）。ツールチップは「反転」
+ok((await page.innerText("#inv")).trim() === "↔↕" && await page.locator("#inv svg").count() === 0 && await page.getAttribute("#inv", "title") === "反転", "反転ボタンの文字は「↔↕」で、ツールチップは「反転」", (await page.innerText("#inv")).trim());
 ok(await page.locator("#alpha").count() === 0 && !text.includes("濃さ"), "濃さの設定は無い");
 
 // クリック入れ替えモード
@@ -153,6 +153,15 @@ await page.fill("#orbScale", "1"); await page.dispatchEvent("#orbScale", "change
 // 玉の種類（色反転 / 色指定）と、種類ごとに出る欄
 const vis = async () => (await Promise.all(["rowOverlap", "rowFill", "rowSpark"].map((k) => page.isVisible("#" + k)))).join();
 ok((await page.inputValue("#orbKind")) === "invert" && (await vis()) === "true,false,false", "玉の種類の既定は色反転。重なりの欄だけが出て、玉の色・きらめきの色の欄は隠れる", await vis());
+ok(await page.isVisible("#rowInk") && !(await page.isChecked("#orbInk")), "色反転では「文字色を指定（色反転）」が出て、最初はオフ");
+await page.check("#orbInk");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbInk === true && await page.isVisible("#rowSpark") && await page.isEnabled("#orbColorR"), "「文字色を指定」をオンにすると保存され、文字色（RGB）の欄が出て使える", { ink: last.orbInk, vis: await vis() });
+await page.fill("#orbColorG", "255"); await page.dispatchEvent("#orbColorG", "change"); await page.fill("#orbColorR", "0"); await page.dispatchEvent("#orbColorR", "change"); await page.fill("#orbColorB", "0"); await page.dispatchEvent("#orbColorB", "change");
+ok((await page.evaluate(() => __saved.at(-1))).orbColor === "#00ff00", "色反転の文字色が #rrggbb で保存される");
+await page.fill("#orbColorR", "255"); await page.dispatchEvent("#orbColorR", "change"); await page.fill("#orbColorG", "176"); await page.dispatchEvent("#orbColorG", "change");
+await page.uncheck("#orbInk");
+ok(!(await page.isVisible("#rowSpark")) && (await page.evaluate(() => __saved.at(-1))).orbInk === false, "「文字色を指定」をオフに戻すと、文字色の欄は隠れる");
 ok((await page.inputValue("#orbOverlap")) === "half" && !(await page.isChecked("#orbDot")), "重なりの既定は上下の半円。中心の点は既定でオフ");
 await page.selectOption("#orbOverlap", "split"); await page.dispatchEvent("#orbOverlap", "change");
 last = await page.evaluate(() => __saved.at(-1));
@@ -165,6 +174,7 @@ await page.uncheck("#orbDot");
 await page.selectOption("#orbKind", "fill"); await page.dispatchEvent("#orbKind", "change");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbKind === "fill" && (await vis()) === "false,true,true", "色指定にすると、重なりの欄が隠れ、玉の色ときらめきの色の欄が出る", { kind: last.orbKind, vis: await vis() });
+ok(!(await page.isVisible("#rowInk")) && await page.isEnabled("#orbColorG"), "色指定では「文字色を指定」は隠れ、きらめきの色の欄は使える");
 const rgbf = async (k) => [(await page.inputValue("#" + k + "R")), (await page.inputValue("#" + k + "G")), (await page.inputValue("#" + k + "B"))].join(",");
 ok((await rgbf("orbFill")) === "120,45,200" && (await page.inputValue("#orbAlpha")) === "50", "色指定の玉の色の既定は紫（R 120 G 45 B 200）、不透明度 50 %");
 await page.fill("#orbFillG", "300"); await page.dispatchEvent("#orbFillG", "change");

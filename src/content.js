@@ -378,7 +378,7 @@
       // その位置に同じ書体・大きさの字をきらめきの色で置いて、玉の円で切り抜く。字の位置はページの実際の配置から測る。
       // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉もきらめきの字も出ない。
       inkEl = null;
-      if (!inv) {
+      if (!inv || cfg.orbInk) {                                // 色指定のきらめき。色反転でも「文字色を指定」なら、同じ字を玉の上に重ねて、指定の色のまま見せる
         const sx = scrollX, sy = scrollY, top = Math.min(...group) - D / 2 - lh, bottom = Math.max(...group) + D / 2 + lh;
         const band = { left: g.left - D - sx, top: top - sy, right: g.right + D - sx, bottom: bottom - sy };
         const ink = inkEl = document.createElement("div"), styles = new Map();

@@ -9,7 +9,7 @@ const ok = (c, msg) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
   const d = E.normalize({});
   ok(d.wa === 5 && d.wb === 5 && d.mode === 0 && d.rot === true && d.on === undefined, "defaults");
   const w = E.normalize({ wa: 9999, wb: -3, speed: "x", angle: 400, ca: "red", rotSpeed: 500, dir: 7, rndFlow: "yes" });
-  ok(d.aa === true && d.solid === false && d.sc === "#006080" && d.orbZoom === false, "aa と単色モードの既定（オフ、濃い水色 #006080）、玉の速度はページ拡大に合わせない");
+  ok(d.aa === true && d.solid === false && d.sc === "#006080" && d.orbZoom === false && d.orbInk === false, "aa と単色モードの既定（オフ、濃い水色 #006080）、玉の速度はページ拡大に合わせず、色反転の文字色も指定しない");
   ok(d.pa === false && d.pb === false && d.pc === false && d.eng === false && d.engRatio === 70, "句点を目立たせる A・B・C と、英文の境目は、既定ではオフ（英文の境目は 70%）");
   ok(d.orbKind === "invert" && E.normalize({ orbKind: "fill" }).orbKind === "fill" && E.normalize({ orbKind: "x" }).orbKind === "invert", "玉の種類は、既定が色反転で、fill（色指定）だけを受ける");
   ok(d.orbOverlap === "half" && E.normalize({ orbOverlap: "split" }).orbOverlap === "split" && E.normalize({ orbOverlap: 3 }).orbOverlap === "half" && d.orbDot === false && E.normalize({ orbDot: true }).orbDot === true, "重なりの扱いは既定が上下の半円（half）、中心の点は既定でオフ");
