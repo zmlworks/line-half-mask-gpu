@@ -9,8 +9,8 @@
   const E = globalThis.StripeWanderEngine, L = globalThis.LineHalfMaskLines, api = globalThis.browser || globalThis.chrome;
   const Z = 2147483647, DOT = 5, COVER = ["off", "full", "top", "bottom"], MIN_GAP = 60, MARGIN = 0.5;
   let cfg = E.defaults(), ratio = 50, coverage = "off", last = "bottom", lastHalf = "bottom", fs = false, locked = false, pick = false, lockEl = null, marksEl = null;
-  let orbOn = false, orbWait = false, orbEl = null, inkEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
-  let host = null, wrap = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
+  let orbOn = false, orbWait = false, holeAnim = null, orbEl = null, inkEl = null, orbTimer = 0, orbRow = 0, orbPhase = "bottom";
+  let host = null, wrap = null, holeEl = null, stage = null, sim = null, anims = [], planTimer = 0, resizeTimer = 0;
   let span = null, measureTimer = 0, measuredAt = 0, mo = null, measures = 0, seed = 0;
 
   const own = (el) => el === lockEl || el === orbEl || (!!orbEl && orbEl.contains(el)) || (!!marksEl && (el === marksEl || marksEl.contains(el))) || (!!host && (el === host || host.contains(el)));
@@ -40,6 +40,8 @@
     if (host) host.remove();
     if (marksEl) marksEl.remove();
     marksEl = null;
+    holeAnim = null;
+    holeEl = null;
     host = wrap = stage = sim = span = null;
     removeEventListener("keydown", onKey, true);
     if (mo) { mo.disconnect(); mo = null; }
@@ -50,12 +52,15 @@
     stopPlate();
     host = document.createElement("div");
     css(host, "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block;z-index:" + Z);
+    holeEl = document.createElement("div");
+    holeEl.style.cssText = "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;display:block";   // !important にすると、動き（アニメーション）の clip-path が効かない
     wrap = document.createElement("div");
     css(wrap, "all:initial;position:fixed;inset:0;overflow:hidden;contain:strict;display:block;z-index:" + Z +
       ";pointer-events:" + (fs ? "auto" : "none"));
     stage = document.createElement("div");
     wrap.appendChild(stage);
-    host.appendChild(wrap);
+    holeEl.appendChild(wrap);
+    host.appendChild(holeEl);
     document.documentElement.appendChild(host);
     if (cfg.pa || cfg.pb) {                 // 窓の clip-path に切られないよう、窓とは別の重ね
       marksEl = document.createElement("div");
@@ -81,6 +86,23 @@
   }
 
   // ---- 窓 ----
+  // 全行を隠すモード: 玉の円のところだけ、玉の下の字（と玉）を見せる。窓の外にも円がはみ出すので、窓（host）ではなく、窓の中の層（holeEl、文書の座標）を、
+  // 画面全体から玉の円を抜いた形で切り抜く。host の窓との交わりになり、円は窓の中だけが抜ける。穴は玉と同じ動き（同じキーフレームと時刻）で動かす。
+  function cutHole(group, D, pts, timing, anim) {
+    if (!cfg.orbAll || !holeEl || fs) return;
+    if (holeAnim) holeAnim.cancel();
+    const hole = (x) => `path('M-100000 -100000H100000V100000H-100000Z${group.map((cy) => `M${x - D / 2} ${cy}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("")}')`;
+    holeAnim = holeEl.animate(pts.map((p) => ({ clipPath: hole(p.x), offset: p.t })), timing);   // 位置だけ。玉の出入りの透明度は使わない
+    if (anim) { holeAnim.startTime = anim.startTime; holeAnim.pause(); }   // 玉と同時に始める
+    else holeAnim.play();
+  }
+
+  function clearHole() {
+    if (!holeAnim) return;
+    holeAnim.cancel();
+    holeAnim = null;
+  }
+
   function applyClip() {
     if (!host) return;
     host.style.setProperty("clip-path", fs ? "none" : `path('${pathOf(span ? span.rects : [], span ? span.holes : [])}')`, "important");
@@ -140,6 +162,7 @@
       }
     }
     marksEl.replaceChildren(frag);
+    marksEl.style.zIndex = cfg.orbAll ? Z - 1 : Z;          // 全行を隠すモードでは、句点の印も窓の下に置き、玉のところだけ見せる
   }
 
   // 画面の上下 1 画面ぶんまでの行を測る（行番号は文書の最初から通し）。
@@ -149,7 +172,7 @@
     measures++;
     const W = innerWidth, H = innerHeight, sx = scrollX, sy = scrollY;
     const view = { left: -W, top: -H, right: 2 * W, bottom: 2 * H };
-    const cov = orbWait ? "full" : coverage;                     // 次の行までの間は、上下とも覆う
+    const cov = orbWait || cfg.orbAll ? "full" : coverage;       // 次の行までの間と、全行を隠すモード（orbAll）は、上下とも覆う
     const punct = cfg.pa || cfg.pb || cfg.pc, eng = cfg.eng && cov !== "full";
     const lines = L.collectLines(own, punct || eng ? { view, punct, eng } : null);
     const bands = L.bands(lines, view, cov, ratio);
@@ -288,6 +311,7 @@
 
   function stopOrb(restore) {
     clearTimeout(orbTimer);
+    clearHole();
     endWait();
     if (orbEl) { orbEl.remove(); orbEl = null; }
     if (!orbOn) return;
@@ -392,15 +416,17 @@
     const timing = { duration: T * 1000, easing: "linear", fill: "both" };
     const sweep = (i) => {
       const group = groups[i], frag = document.createDocumentFragment();
+      let a0 = null;
       // 色反転の玉は、2 つあっても 1 つの形（円の和）にして一度だけ重ねる。色指定の玉は 1 つずつ。
       for (const cs of inv ? [group] : group.map((c) => [c])) {
         const orb = document.createElement("div"), top = snap(Math.min(...cs) - D / 2), h = Math.max(...cs) - Math.min(...cs) + D;
         const circles = cs.map((cy) => `M0 ${cy - top}a${D / 2} ${D / 2} 0 1 0 ${D} 0a${D / 2} ${D / 2} 0 1 0 ${-D} 0`).join("");
         orb.style.cssText = `all:initial;position:absolute;left:0;top:${top}px;width:${D}px;height:${h}px;display:block;z-index:${Z - 1};will-change:transform;${fill};` +
           (cs.length > 1 ? `clip-path:path('${circles}')` : "border-radius:50%");
-        orb.animate(keys((x) => ({ transform: `translateX(${x - D / 2}px)` })), timing);
+        const a = a0 = orb.animate(keys((x) => ({ transform: `translateX(${x - D / 2}px)` })), timing);
         frag.appendChild(orb);
       }
+      cutHole(group, D, pts, timing, a0);
       // きらめき（色指定の玉だけ。色反転の玉は、下の字がそのまま反転する）: 玉の通る帯の中に見えている字を 1 字ずつ測り、
       // その位置に同じ書体・大きさの字をきらめきの色で置いて、玉の円で切り抜く。字の位置はページの実際の配置から測る。
       // 重ね順はマスクの窓（Z）より 1 つ下。マスクに隠れた部分には、玉もきらめきの字も出ない。
@@ -433,15 +459,17 @@
         }
       }
       orbEl.replaceChildren(frag);
+      if (holeAnim && holeAnim.playState === "paused") holeAnim.play();
       orbTimer = setTimeout(() => {
         if (i + 1 < groups.length) return sweep(i + 1);        // 同じ隙間の次の玉（2 回に分けるとき）
         if (cfg.orbHalf && !again) {                          // 2 回ずつ動かす: 同じ隙間をもう一度同じように流す。あいだの間（orbPause）は、玉を消すだけで、上下とも覆わない
-          if (cfg.orbPause > 0) orbEl.replaceChildren();
+          if (cfg.orbPause > 0) { orbEl.replaceChildren(); clearHole(); }
           orbTimer = setTimeout(() => runPass(r, lh, g, true), cfg.orbPause);
           return;
         }
         if (cfg.orbPause > 0) {                                // 次の行へ飛ぶまでの間（orbPause）は、玉を消して、上下とも覆う（Android 版と同じ）
           orbEl.replaceChildren();
+          clearHole();
           orbWait = true;
           measure();
         }

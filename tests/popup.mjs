@@ -235,6 +235,10 @@ ok(!(await page.isChecked("#orbHalf")) && await page.isVisible("#orbHalf") && (a
 await page.check("#orbHalf");
 ok((await page.evaluate(() => __saved.at(-1))).orbHalf === true, "半行ずつモードが保存される");
 await page.uncheck("#orbHalf");
+ok(!(await page.isChecked("#orbAll")) && await page.isVisible("#orbAll") && (await page.locator("#orbAll").locator("xpath=..").innerText()).trim() === "全行を隠して、玉のところだけ見せる", "「全行を隠して、玉のところだけ見せる」があり、最初はオフ");
+await page.check("#orbAll");
+ok((await page.evaluate(() => __saved.at(-1))).orbAll === true, "全行を隠すモードが保存される");
+await page.uncheck("#orbAll");
 ok((await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), "横にはみ出さない", await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]));
 
 await page.screenshot({ path: path.join(root, "screenshots/popup-fill.png"), fullPage: true });      // 色指定
