@@ -16,7 +16,7 @@ http.createServer((q, r) => {
   if (q.url.startsWith("/b")) { fs.appendFileSync(process.argv[1], q.url.slice(3) + "\n"); r.end("ok"); return; }
   r.setHeader("content-type", "text/html; charset=utf-8");
   r.end(`<!doctype html><meta charset=utf-8><body style="margin:0;font:24px/1.8 sans-serif;padding:40px;max-width:900px"><h1>e2e</h1>${"<p>" + text + "</p>".repeat(1)}${"<p>" + text + "</p>"}<a id=l href="#l" onclick="window.__c=1">リンク</a><script>
-    setInterval(() => { const o = document.documentElement.lastElementChild; const on = !!o && o.style.zIndex === "2147483647";
+    setInterval(() => { const o = [...document.documentElement.children].find((k) => k.style.zIndex === "2147483647"); const on = !!o;   // 句点の印の重ね（1.0.102 から既定で A・B がオン）は後ろに来るので、最初の重ね（縞の板）を見る
       const e = document.elementFromPoint(640, 400); const hit = on && o.contains(e);
       fetch("/b?overlay=" + on + "&hit=" + hit + "&anims=" + document.getAnimations().length + "&t=" + Date.now()); }, 500);
   <\/script>`);

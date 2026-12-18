@@ -62,11 +62,12 @@
 </div>
 <div class="row" id="rowFill"><span>玉の色（RGB）</span><span class="rgb"><span>R</span> <input type="number" id="orbFillR" min="0" max="255" aria-label="玉の色 R"> <span>G</span> <input type="number" id="orbFillG" min="0" max="255" aria-label="玉の色 G"> <span>B</span> <input type="number" id="orbFillB" min="0" max="255" aria-label="玉の色 B"></span><label>不透明度 <input type="number" id="orbAlpha" min="5" max="100" style="width:3.6em"> %</label></div>
 <div class="row" id="rowInk"><label><input type="checkbox" id="orbInk"> 文字色を指定（色反転）</label></div>
-<div class="row" id="rowSpark"><span id="sparkLabel">きらめきの色（RGB）</span><span class="rgb"><span>R</span> <input type="number" id="orbColorR" min="0" max="255" aria-label="きらめきの色 R"> <span>G</span> <input type="number" id="orbColorG" min="0" max="255" aria-label="きらめきの色 G"> <span>B</span> <input type="number" id="orbColorB" min="0" max="255" aria-label="きらめきの色 B"></span></div>
+<div class="row" id="rowSpark"><span id="sparkLabel">重なった文字色（RGB）</span><span class="rgb"><span>R</span> <input type="number" id="orbColorR" min="0" max="255" aria-label="重なった文字色 R"> <span>G</span> <input type="number" id="orbColorG" min="0" max="255" aria-label="重なった文字色 G"> <span>B</span> <input type="number" id="orbColorB" min="0" max="255" aria-label="重なった文字色 B"></span></div>
 <div class="row"><label><input type="checkbox" id="orbDot"> 玉の中心に点を出す</label></div>
+<div class="row"><label><input type="checkbox" id="orbTwice"> 同じ行を 2 回ずつ動かす</label></div>
 <div class="row"><label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" style="width:3.6em"> 倍</label></div>
-<p class="note">色反転は、玉の下の字も含めて後ろの色を反転する円。色指定は半透明の円で、下の字がきらめきの色で光る。「クリックで色反転の玉モード」で始める。上下モードで、見える隙間を流れる。1 回ごとに上下を交替して 1 行ずつ下へ（画面の下で終了）</p>
-<h2>句点（。 .）を目立たせる（試験）</h2>
+<p class="note">色反転は、玉の下の字も含めて後ろの色を反転する円。色指定は半透明の円で、下の字が重なった文字色で光る。「クリックで色反転の玉モード」で始める。上下モードで、見える隙間を流れる。1 回ごとに上下を交替して 1 行ずつ下へ（画面の下で終了）</p>
+<h2>句点（。 .）を目立たせる</h2>
 <div class="row">
   <label><input type="checkbox" id="pa"> A 赤い字</label>
   <label><input type="checkbox" id="pb"> B 赤い縦線</label>

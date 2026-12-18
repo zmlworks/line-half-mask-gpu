@@ -2,7 +2,7 @@
 // 窓は clip-path の一本の path。測るのは行の位置だけで、画面の端に近づいたとき、ページが変わったときにだけ測る。
 // 窓は文書の座標（position:absolute）に置くので、スクロールは合成の側で窓ごと動く。縞の板は position:fixed のまま（画面に固定）。
 // 全画面モードは、窓を外して板を画面全体に出し、板がクリックを受ける。ワンクリックで元に戻る。
-// 句点（。．と文の終わりの .）を目立たせる（試験）: 赤い字（0）・赤い縦線（1）を窓の上に重ねる、または窓に穴を開けて元の字を見せる（2）。
+// 句点（。．と文の終わりの .）を目立たせる: 赤い字（0）・赤い縦線（1）を窓の上に重ねる、または窓に穴を開けて元の字を見せる（2）。
 // クリック入れ替えモード（ロック）は、上下モードのまま、画面全体を透明な板でふさぐ。ページには何も届かず、クリックで上下が入れ替わる。ホイールのスクロールは通す。終えるとマスクもオフ。
 (() => {
   if (globalThis.__lhmg) return;
@@ -348,7 +348,7 @@
     stopOrb(true);
   }
 
-  function runPass(r, lh, g) {
+  function runPass(r, lh, g, again) {
     const speed = Math.max(1, cfg.orbZoom ? cfg.orbSpeed : cfg.orbSpeed / dpr());   // 既定は実ピクセル毎秒（ページを拡大しても画面上の速さは同じ）。orbZoom なら CSS ピクセル毎秒（拡大に合わせて画面上でも速くなる）
     // 大きさは隙間によらず、画面の中のふつうの行の高さ（中央値）から決め（ふつうの隙間での大きさ D0）、設定の倍率を掛ける。
     const D0 = lh * 1.35 + 4, D = snap(D0 * cfg.orbScale), T = Math.max(0.3, (g.right - g.left) / speed);
@@ -408,6 +408,11 @@
       orbEl.replaceChildren(frag);
       orbTimer = setTimeout(() => {
         if (i + 1 < groups.length) return sweep(i + 1);        // 同じ隙間の次の玉（2 回に分けるとき）
+        if (cfg.orbTwice && !again) {                          // 2 回ずつ動かす: 同じ隙間をもう一度同じように流す。あいだの間（orbPause）は、玉を消すだけで、上下とも覆わない
+          if (cfg.orbPause > 0) orbEl.replaceChildren();
+          orbTimer = setTimeout(() => runPass(r, lh, g, true), cfg.orbPause);
+          return;
+        }
         if (cfg.orbPause > 0) {                                // 次の行へ飛ぶまでの間（orbPause）は、玉を消して、上下とも覆う（Android 版と同じ）
           orbEl.replaceChildren();
           orbWait = true;

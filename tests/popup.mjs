@@ -109,9 +109,9 @@ last = await page.evaluate(() => __saved.at(-1));
 ok(last.solid === true && last.sc === "#112233" && !("alpha" in last), "単色モードと色が保存される（濃さは保存しない）", last);
 await page.uncheck("#solid");
 
-// 句点を目立たせる（試験）: A・B・C は別々のチェックボックスで、最初はすべてオフ
-ok(!(await page.isChecked("#pa")) && !(await page.isChecked("#pb")) && !(await page.isChecked("#pc")) && await page.locator("#punct, #pmode").count() === 0, "句点を目立たせる: A・B・C の 3 つのチェックボックスで、最初はすべてオフ");
-await page.check("#pa"); await page.check("#pc");
+// 句点を目立たせる: A・B・C は別々のチェックボックスで、最初は A・B がオン（1.0.102）
+ok(await page.isChecked("#pa") && await page.isChecked("#pb") && !(await page.isChecked("#pc")) && await page.locator("#punct, #pmode").count() === 0 && !(await page.locator("h2").allTextContents()).some((t) => t.includes("句点") && t.includes("試験")), "句点を目立たせる: A・B・C の 3 つのチェックボックスで、最初は A・B がオン、見出しに「試験」は無い");
+await page.uncheck("#pb"); await page.check("#pc");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.pa === true && last.pb === false && last.pc === true, "A と C を組み合わせて保存できる", last);
 await page.check("#pb");
@@ -119,7 +119,7 @@ last = await page.evaluate(() => __saved.at(-1));
 ok(last.pa && last.pb && last.pc, "3 つとも オンにできる", last);
 await page.uncheck("#pa"); await page.uncheck("#pb"); await page.uncheck("#pc");
 const ph = await page.locator("h2").allTextContents();
-ok(ph.indexOf("句点（。 .）を目立たせる（試験）") < ph.indexOf("縞の設定"), "句点の欄は縞の設定より上にある", ph);
+ok(ph.indexOf("句点（。 .）を目立たせる") < ph.indexOf("縞の設定"), "句点の欄は縞の設定より上にある", ph);
 ok(!(await page.isChecked("#eng")) && await page.isDisabled("#engRatio") && (await page.inputValue("#engRatio")) === "70", "英文の境目: 最初はオフ、70%");
 await page.check("#eng");
 await page.fill("#engRatio", "95"); await page.dispatchEvent("#engRatio", "change");
@@ -128,8 +128,8 @@ ok(await page.isEnabled("#engRatio") && last.eng === true && last.engRatio === 8
 await page.fill("#engRatio", "70"); await page.dispatchEvent("#engRatio", "change"); await page.uncheck("#eng");
 
 // 色反転の玉
-ok((await page.$("#orb")) === null && (await page.inputValue("#orbSpeed")) === "500", "「色反転の玉」の左のチェックボックスはなく、速さの既定は 500 px/秒");
-ok((await page.inputValue("#orbDir")) === "rtl" && (await page.inputValue("#orbPause")) === "0", "向きの既定は右から左、次の行までの間の既定は 0 ms");
+ok((await page.$("#orb")) === null && (await page.inputValue("#orbSpeed")) === "150", "「色反転の玉」の左のチェックボックスはなく、速さの既定は 150 px/秒");
+ok((await page.inputValue("#orbDir")) === "rtl" && (await page.inputValue("#orbPause")) === "100", "向きの既定は右から左、次の行までの間の既定は 100 ms");
 await page.selectOption("#orbDir", "ltr"); await page.dispatchEvent("#orbDir", "change");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbDir === "ltr", "向き（左から右）が保存される", last.orbDir);
@@ -152,14 +152,16 @@ await page.fill("#orbScale", "1"); await page.dispatchEvent("#orbScale", "change
 
 // 玉の種類（色反転 / 色指定）と、種類ごとに出る欄
 const vis = async () => (await Promise.all(["rowOverlap", "rowFill", "rowSpark"].map((k) => page.isVisible("#" + k)))).join();
-ok((await page.inputValue("#orbKind")) === "invert" && (await vis()) === "true,false,false", "玉の種類の既定は色反転。重なりの欄だけが出て、玉の色・きらめきの色の欄は隠れる", await vis());
+ok((await page.inputValue("#orbKind")) === "fill" && (await vis()) === "false,true,true", "玉の種類の既定は色指定（1.0.102）。玉の色と重なった文字色の欄が出て、重なりの欄は隠れる", await vis());
+await page.selectOption("#orbKind", "invert"); await page.dispatchEvent("#orbKind", "change");
+ok((await vis()) === "true,false,false", "色反転にすると、重なりの欄だけが出て、玉の色・重なった文字色の欄は隠れる", await vis());
 ok(await page.isVisible("#rowInk") && !(await page.isChecked("#orbInk")), "色反転では「文字色を指定（色反転）」が出て、最初はオフ");
 await page.check("#orbInk");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbInk === true && await page.isVisible("#rowSpark") && await page.isEnabled("#orbColorR"), "「文字色を指定」をオンにすると保存され、文字色（RGB）の欄が出て使える", { ink: last.orbInk, vis: await vis() });
 await page.fill("#orbColorG", "255"); await page.dispatchEvent("#orbColorG", "change"); await page.fill("#orbColorR", "0"); await page.dispatchEvent("#orbColorR", "change"); await page.fill("#orbColorB", "0"); await page.dispatchEvent("#orbColorB", "change");
 ok((await page.evaluate(() => __saved.at(-1))).orbColor === "#00ff00", "色反転の文字色が #rrggbb で保存される");
-await page.fill("#orbColorR", "255"); await page.dispatchEvent("#orbColorR", "change"); await page.fill("#orbColorG", "176"); await page.dispatchEvent("#orbColorG", "change");
+await page.fill("#orbColorR", "255"); await page.dispatchEvent("#orbColorR", "change"); await page.fill("#orbColorG", "80"); await page.dispatchEvent("#orbColorG", "change");
 await page.uncheck("#orbInk");
 ok(!(await page.isVisible("#rowSpark")) && (await page.evaluate(() => __saved.at(-1))).orbInk === false, "「文字色を指定」をオフに戻すと、文字色の欄は隠れる");
 ok((await page.inputValue("#orbOverlap")) === "half" && !(await page.isChecked("#orbDot")), "重なりの既定は上下の半円。中心の点は既定でオフ");
@@ -176,30 +178,30 @@ last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbKind === "fill" && (await vis()) === "false,true,true", "色指定にすると、重なりの欄が隠れ、玉の色ときらめきの色の欄が出る", { kind: last.orbKind, vis: await vis() });
 ok(!(await page.isVisible("#rowInk")) && await page.isEnabled("#orbColorG"), "色指定では「文字色を指定」は隠れ、きらめきの色の欄は使える");
 const rgbf = async (k) => [(await page.inputValue("#" + k + "R")), (await page.inputValue("#" + k + "G")), (await page.inputValue("#" + k + "B"))].join(",");
-ok((await rgbf("orbFill")) === "120,45,200" && (await page.inputValue("#orbAlpha")) === "50", "色指定の玉の色の既定は紫（R 120 G 45 B 200）、不透明度 50 %");
+ok((await rgbf("orbFill")) === "0,0,255" && (await page.inputValue("#orbAlpha")) === "80", "色指定の玉の色の既定は青（R 0 G 0 B 255）、不透明度 80 %");
 await page.fill("#orbFillG", "300"); await page.dispatchEvent("#orbFillG", "change");
 last = await page.evaluate(() => __saved.at(-1));
-ok(last.orbFill === "#78ffc8" && (await page.inputValue("#orbFillG")) === "255", "玉の色の RGB は 0〜255 に丸めて #rrggbb で保存される", last.orbFill);
-await page.fill("#orbFillG", "45"); await page.dispatchEvent("#orbFillG", "change");
+ok(last.orbFill === "#00ffff" && (await page.inputValue("#orbFillG")) === "255", "玉の色の RGB は 0〜255 に丸めて #rrggbb で保存される", last.orbFill);
+await page.fill("#orbFillG", "0"); await page.dispatchEvent("#orbFillG", "change"); await page.fill("#orbFillR", "0"); await page.dispatchEvent("#orbFillG", "change");
 await page.fill("#orbAlpha", "1"); await page.dispatchEvent("#orbAlpha", "change");
 last = await page.evaluate(() => __saved.at(-1));
-ok(last.orbAlpha === 5 && last.orbFill === "#782dc8", "不透明度は 5〜100 %に丸める", [last.orbAlpha, last.orbFill]);
-await page.fill("#orbAlpha", "50"); await page.dispatchEvent("#orbAlpha", "change");
+ok(last.orbAlpha === 5 && last.orbFill === "#0000ff", "不透明度は 5〜100 %に丸める", [last.orbAlpha, last.orbFill]);
+await page.fill("#orbAlpha", "80"); await page.dispatchEvent("#orbAlpha", "change");
 
 // きらめきの色
 const rgb = async (k) => [(await page.inputValue("#" + k + "R")), (await page.inputValue("#" + k + "G")), (await page.inputValue("#" + k + "B"))].join(",");
-ok((await rgb("orbColor")) === "255,176,0", "きらめきの色の既定は赤っぽい黄色（R 255 G 176 B 0 = #ffb000）", await rgb("orbColor"));
+ok((await rgb("orbColor")) === "255,80,0" && (await page.textContent("#sparkLabel")) === "重なった文字色（RGB）", "重なった文字色（旧きらめきの色）の既定は R 255 G 80 B 0 = #ff5000 で、見出しも「重なった文字色」", await rgb("orbColor"));
 await page.fill("#orbColorB", "64"); await page.dispatchEvent("#orbColorB", "change");
 last = await page.evaluate(() => __saved.at(-1));
-ok(last.orbColor === "#ffb040", "きらめきの色の B を変えると、すぐに #rrggbb で保存される", last.orbColor);
+ok(last.orbColor === "#ff5040", "重なった文字色の B を変えると、すぐに #rrggbb で保存される", last.orbColor);
 await page.fill("#orbColorR", "999"); await page.dispatchEvent("#orbColorR", "change");
 last = await page.evaluate(() => __saved.at(-1));
-ok(last.orbColor === "#ffb040" && (await page.inputValue("#orbColorR")) === "255", "RGB は 0〜255 に丸める", [last.orbColor, await page.inputValue("#orbColorR")]);
+ok(last.orbColor === "#ff5040" && (await page.inputValue("#orbColorR")) === "255", "RGB は 0〜255 に丸める", [last.orbColor, await page.inputValue("#orbColorR")]);
 await page.fill("#orbColorG", "4"); await page.dispatchEvent("#orbColorG", "change");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbColor === "#ff0440", "1 桁の値も 2 桁の 16 進になる（G 4 → 04）", last.orbColor);
 await page.fill("#orbColorR", "255"); await page.dispatchEvent("#orbColorR", "change");
-await page.fill("#orbColorG", "176"); await page.dispatchEvent("#orbColorG", "change");
+await page.fill("#orbColorG", "80"); await page.dispatchEvent("#orbColorG", "change");
 await page.fill("#orbColorB", "0"); await page.dispatchEvent("#orbColorB", "change");
 
 // Gesturefy 用のコピーは別ページ
@@ -225,10 +227,14 @@ ok(last.orbSpeed === 1230, "レバーを離すと速さが保存される", last
 await page.fill("#orbSpeed", "777"); await page.dispatchEvent("#orbSpeed", "change");
 ok((await page.inputValue("#orbSpeedRange")) === "777" && (await page.evaluate(() => __saved.at(-1))).orbSpeed === 777, "数字で入れるとレバーも合う");
 await page.fill("#orbSpeed", "500"); await page.dispatchEvent("#orbSpeed", "change");
-ok(!(await page.isChecked("#orbZoom")), "「玉の速度をページ拡大に合わせる」は最初はオフ");
-await page.check("#orbZoom");
-ok((await page.evaluate(() => __saved.at(-1))).orbZoom === true, "ページ拡大に合わせるが保存される");
+ok(await page.isChecked("#orbZoom"), "「玉の速度をページ拡大に合わせる」は最初はオン");
 await page.uncheck("#orbZoom");
+ok((await page.evaluate(() => __saved.at(-1))).orbZoom === false, "ページ拡大に合わせるをオフにすると保存される");
+await page.check("#orbZoom");
+ok(!(await page.isChecked("#orbTwice")) && await page.isVisible("#orbTwice"), "「同じ行を 2 回ずつ動かす」があり、最初はオフ");
+await page.check("#orbTwice");
+ok((await page.evaluate(() => __saved.at(-1))).orbTwice === true, "2 回ずつ動かすが保存される");
+await page.uncheck("#orbTwice");
 ok((await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), "横にはみ出さない", await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]));
 
 await page.screenshot({ path: path.join(root, "screenshots/popup-fill.png"), fullPage: true });      // 色指定

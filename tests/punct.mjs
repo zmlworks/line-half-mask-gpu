@@ -21,7 +21,7 @@ const browser = await firefox.launch();
 {
   const { ctx, page } = await openPage(browser, { html, w: 900, h: 420 });
   const plainPng = path.join(tmp, "p-plain.png"), maskedPng = path.join(tmp, "p-masked.png");
-  await setCfg(page, { ...BLUE });
+  await setCfg(page, { ...BLUE, pa: false, pb: false });
   await send(page, { type: "set", coverage: "off" });
   await shot(page, plainPng);
   ok(await page.evaluate(() => !__lhmg.host && __lhmg.marks.length === 0), "既定（オフ）: 重ねも印も無い");
@@ -83,7 +83,7 @@ const browser = await firefox.launch();
   await page.evaluate(() => scrollTo(0, 1234));
   await page.waitForTimeout(600);
   const plain2 = path.join(tmp, "p-plain2.png"), masked2 = path.join(tmp, "p-masked2.png"), a2 = path.join(tmp, "p-a2.png");
-  await setCfg(page, { ...BLUE }); await send(page, { type: "set", coverage: "off" }); await shot(page, plain2);
+  await setCfg(page, { ...BLUE, pa: false, pb: false }); await send(page, { type: "set", coverage: "off" }); await shot(page, plain2);
   await send(page, { type: "set", coverage: "bottom" }); await shot(page, masked2);
   await setCfg(page, { ...BLUE, pa: true }); await shot(page, a2);
   const cur2 = await page.evaluate(() => ({ mode: 0, marks: __lhmg.marks.map((m) => [m.x, m.y - scrollY, m.w, m.h]).filter((m) => m[1] > 0 && m[1] + m[3] < 400), holes: [] }));

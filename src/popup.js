@@ -1,7 +1,7 @@
 // 設定の画面。縞の設定は storage に保存し、開いているタブへすぐ反映する。マスクの操作はいまのタブだけ（background 経由）。
 const api = globalThis.browser || globalThis.chrome;
 const E = StripeWanderEngine, $ = (id) => document.getElementById(id);
-const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale", "orbPause", "orbAlpha"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng", "orbDot", "orbZoom", "orbInk"], COL = ["ca", "cb", "sc", "orbColor", "orbFill"], RGB = ["R", "G", "B"];
+const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale", "orbPause", "orbAlpha"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng", "orbDot", "orbZoom", "orbInk", "orbTwice"], COL = ["ca", "cb", "sc", "orbColor", "orbFill"], RGB = ["R", "G", "B"];
 const INV = { full: "off", off: "full", top: "bottom", bottom: "top" }, NAME = { off: "オフ", full: "オン（全行）", top: "上半分から交互", bottom: "下半分から交互" };
 let cfg = Object.assign(E.defaults(), { ratio: 50 }), cur = null;
 
@@ -39,7 +39,7 @@ function show() {
   $("rowFill").hidden = cfg.orbKind !== "fill";                          // 玉の色は色指定の玉だけ
   $("rowInk").hidden = cfg.orbKind !== "invert";                         // 文字色を指定するかは色反転の玉だけ
   $("rowSpark").hidden = cfg.orbKind === "invert" && !cfg.orbInk;
-  $("sparkLabel").textContent = cfg.orbKind === "invert" ? "文字色（RGB）" : "きらめきの色（RGB）";        // 色反転では「文字色を指定」のときだけ文字色の欄を出す
+  $("sparkLabel").textContent = cfg.orbKind === "invert" ? "文字色（RGB）" : "重なった文字色（RGB）";        // 色反転では「文字色を指定」のときだけ文字色の欄を出す
   $("engRatio").value = cfg.engRatio;
   $("engRatio").disabled = !cfg.eng;
 }

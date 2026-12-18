@@ -37,7 +37,7 @@ export async function openPage(browser, { file = "sample.html", html, w = 1280, 
   return { ctx, page };
 }
 export const send = (page, m) => page.evaluate((x) => Promise.all(__send(x)).then((r) => r[0]), m);
-export const setCfg = (page, c) => page.evaluate((x) => browser.storage.local.set({ lhmg: x }), c);
+export const setCfg = (page, c) => page.evaluate((x) => browser.storage.local.set({ lhmg: x }), { pa: false, pb: false, orbPause: 0, ...c });   // 1.0.102 から句点の A・B は既定でオン、次の行までの間は既定 100 ms。試験は、指定がなければどちらも前の既定（オフ、0 ms）にする
 export async function freeze(page, t) {
   await page.evaluate((ms) => { const a = __lhmg.animations[0]; a.pause(); a.currentTime = ms; }, t * 1000);
   await page.waitForTimeout(300);

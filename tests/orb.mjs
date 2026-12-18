@@ -52,7 +52,7 @@ const browser = await firefox.launch();
   const g = (await gaps(page)).filter((x) => x.cy > 0)[0];
   ok(p && p.z === "2147483646", "玉はマスクの窓（2147483647）の 1 つ下", p && p.z);
   const bf = await page.evaluate(() => ({ blend: getComputedStyle(__lhmg.orbEl.firstChild).mixBlendMode }));
-  ok(p.bg === "rgba(120, 45, 200, 0.5)" && bf.blend === "normal" && p.radius === "50%", "色指定の玉は、既定では均質な半透明の紫の円", { bg: p.bg, ...bf });
+  ok(p.bg === "rgba(0, 0, 255, 0.8)" && bf.blend === "normal" && p.radius === "50%", "色指定の玉は、既定では均質な半透明の青い円（不透明度 80 %）", { bg: p.bg, ...bf });
   const top0 = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const q = r.getClientRects()[0]; return { top: q.top, h: q.height }; });
   ok(near(p.cy, top0.top + top0.h * 0.25, 2), "最初の玉は、画面の一番上の行の上半分の中心を通る", { orb: p.cy, line: top0 });
   ok(!near(p.cy, g.cy, 2) && p.cy < g.cy, "最初の玉は、行と行のあいだの最初の見える隙間より上", { orb: p.cy, gap: g.cy });
@@ -62,7 +62,7 @@ const browser = await firefox.launch();
   ok(pe.cx < p.cx && near((p.cx - pe.cx) / (p.dur / 1000), SPEED, SPEED * 0.05), "1 回の長さは、右端から左端までの距離 ÷ 速さ", { dur: p.dur, from: p.cx, to: pe.cx });
   const gw = await page.evaluate(() => [...document.querySelectorAll("p")][0].getBoundingClientRect());
   ok(near(p.cx, gw.right + 0, 40 + 20), "始点は文の右端", { x: p.cx, right: gw.right });
-  ok(p.kids === 2 && p.ink && p.ink.color === "rgb(255, 176, 0)" && p.ink.z === "2147483646" && p.ink.anim, "きらめきの字の層が 1 つ、既定の色（赤っぽい黄色 #ffb000）で、マスクの窓の 1 つ下にあり、合成側のアニメーションで動く", p.ink && { ...p.ink, ys: undefined });
+  ok(p.kids === 2 && p.ink && p.ink.color === "rgb(255, 80, 0)" && p.ink.z === "2147483646" && p.ink.anim, "きらめきの字の層が 1 つ、既定の色（#ff5000）で、マスクの窓の 1 つ下にあり、合成側のアニメーションで動く", p.ink && { ...p.ink, ys: undefined });
   ok(p.ink && p.ink.n > 20 && p.ink.n < p.ink.body / 5 && p.ink.ys.every((y) => near(y, p.cy, p.d / 2 + 40)), "きらめきの字は、玉の通る帯の中の字だけ（ページ全体の写しではない）", p.ink && { n: p.ink.n, body: p.ink.body });
   const m = p.ink && arcs(p.ink.clip);
   ok(m && m.length === 1 && near(m[0].left + p.d / 2, p.cx, 1) && near(m[0].top, p.cy, 1), "きらめきは玉の円の中だけ（写しの切り抜きが玉と重なる）", { clip: p.ink && p.ink.clip, orb: [p.cx, p.cy, p.d] });
@@ -156,7 +156,7 @@ const browser = await firefox.launch();
 }
 { // 4K 相当（dpr 1.5、設定は実ピクセル）: 速さは画面上の見かけで 設定 ÷ dpr
   const { ctx, page } = await openPage(browser, { html, w: 1000, h: 330, dpr: 1.5 });
-  await setCfg(page, CFG);
+  await setCfg(page, { ...CFG, orbZoom: false });   // 1.0.102 からページ拡大に合わせるは既定でオン。ここはオフのときの動き
   await send(page, { type: "orb", on: true });
   const p1 = await probe(page, 100), p2 = await probe(page, 250);
   ok(near((p1.cx - p2.cx) / 0.15, SPEED / 1.5, SPEED / 1.5 * 0.1), "拡大率（dpr）が 1.5 なら、画面の見かけの速さは 設定 ÷ 1.5（設定は実ピクセル毎秒）", { v: (p1.cx - p2.cx) / 0.15 });
@@ -313,7 +313,7 @@ const browser = await firefox.launch();
   await page.evaluate((v) => browser.storage.local.set({ lhmg: v }), saved);
   await page.waitForTimeout(200);
   const after = await probe(page, 0);
-  ok((await st(page)).orb && after.ink.color === "rgb(0, 64, 255)" && before.ink.color === "rgb(255, 176, 0)", "走っている玉のきらめきの色が、保存の変更でその場で変わる（次の回を待たない）", { before: before.ink.color, after: after && after.ink.color });
+  ok((await st(page)).orb && after.ink.color === "rgb(0, 64, 255)" && before.ink.color === "rgb(255, 80, 0)", "走っている玉のきらめきの色が、保存の変更でその場で変わる（次の回を待たない）", { before: before.ink.color, after: after && after.ink.color });
   await ctx.close();
 }
 {
