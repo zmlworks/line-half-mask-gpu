@@ -31,7 +31,7 @@ for (const dpr of [1, 2]) for (const orbZoom of [false, true]) {
 
 // 覆っている高さの合計と、板の色
 const cover = (page) => page.evaluate(() => {
-  const stage = __lhmg.host && __lhmg.host.firstChild.firstChild.firstChild;
+  const stage = __lhmg.host && __lhmg.host.firstChild.firstChild;
   return { h: __lhmg.rects.reduce((s, r) => s + r.h, 0), n: __lhmg.rects.length, bg: stage && getComputedStyle(stage).backgroundColor, cov: null };
 });
 

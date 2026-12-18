@@ -20,9 +20,9 @@ const probe = (page, t) => page.evaluate((ms) => {
   return { cx: r.left + r.width / 2 + scrollX, cy: r.top + r.height / 2 + scrollY, d: r.width, dur: a.effect.getTiming().duration, kids: kids.length,
     orbs: orbs.map((e) => { const q = e.getBoundingClientRect(); return { cx: q.left + q.width / 2 + scrollX, cy: q.top + q.height / 2 + scrollY, d: q.width }; }),
     z: orb.style.zIndex, bg: cs.backgroundColor, img: cs.backgroundImage, radius: cs.borderRadius,
-    ink: ink && { color: ink.firstChild && getComputedStyle(ink.firstChild).color, clip: getComputedStyle(ink).clipPath, z: ink.style.zIndex, anim: !!ia,
-      n: ink.children.length, body: document.body.textContent.replace(/\s/g, "").length,
-      ys: [...ink.children].map((e) => { const q = e.getBoundingClientRect(); return q.top + q.height / 2 + scrollY; }) } };
+    ink: ink && { color: ink.firstChild.firstChild && getComputedStyle(ink.firstChild.firstChild).color, clip: getComputedStyle(ink).clipPath, box: ((q) => [q.left + scrollX, q.top + scrollY, q.width])(ink.getBoundingClientRect()), radius: getComputedStyle(ink).borderRadius, overflow: getComputedStyle(ink).overflow, anims: ink.getAnimations({ subtree: true }).flatMap((x) => x.effect.getKeyframes().flatMap((f) => Object.keys(f))).filter((k) => !["offset", "computedOffset", "easing", "composite"].includes(k)), z: ink.style.zIndex, anim: !!ia,
+      n: ink.firstChild.children.length, body: document.body.textContent.replace(/\s/g, "").length,
+      ys: [...ink.firstChild.children].map((e) => { const q = e.getBoundingClientRect(); return q.top + q.height / 2 + scrollY; }) } };
 }, t);
 const arcs = (clip) => [...clip.matchAll(/M\s*([-\d.]+)[, ]+([-\d.]+)/g)].map((m) => ({ left: +m[1], top: +m[2] }));
 // 見える隙間: 隠す窓（rects）の隣り合うもののあいだ。
@@ -64,9 +64,9 @@ const browser = await firefox.launch();
   ok(near(p.cx, gw.right + 0, 40 + 20), "始点は文の右端", { x: p.cx, right: gw.right });
   ok(p.kids === 2 && p.ink && p.ink.color === "rgb(255, 80, 0)" && p.ink.z === "2147483646" && p.ink.anim, "きらめきの字の層が 1 つ、既定の色（#ff5000）で、マスクの窓の 1 つ下にあり、合成側のアニメーションで動く", p.ink && { ...p.ink, ys: undefined });
   ok(p.ink && p.ink.n > 20 && p.ink.n < p.ink.body / 5 && p.ink.ys.every((y) => near(y, p.cy, p.d / 2 + 40)), "きらめきの字は、玉の通る帯の中の字だけ（ページ全体の写しではない）", p.ink && { n: p.ink.n, body: p.ink.body });
-  const m = p.ink && arcs(p.ink.clip);
-  ok(m && m.length === 1 && near(m[0].left + p.d / 2, p.cx, 1) && near(m[0].top, p.cy, 1), "きらめきは玉の円の中だけ（写しの切り抜きが玉と重なる）", { clip: p.ink && p.ink.clip, orb: [p.cx, p.cy, p.d] });
-  const p3 = await probe(page, 200), m3 = p3.ink && arcs(p3.ink.clip);
+  const m = p.ink && ((p.ink && p.ink.clip === 'none' && p.ink.radius === '50%' && p.ink.overflow === 'hidden') ? [{ left: p.ink.box[0], top: p.ink.box[1] + p.ink.box[2] / 2 }] : null);
+  ok(m && m.length === 1 && near(m[0].left + p.d / 2, p.cx, 1) && near(m[0].top, p.cy, 1), "きらめきは玉の円の中だけ（丸い窓が玉と重なる）", { clip: p.ink && p.ink.clip, orb: [p.cx, p.cy, p.d] });
+  const p3 = await probe(page, 200), m3 = p3.ink && ((p3.ink && p3.ink.clip === 'none' && p3.ink.radius === '50%' && p3.ink.overflow === 'hidden') ? [{ left: p3.ink.box[0], top: p3.ink.box[1] + p3.ink.box[2] / 2 }] : null);
   ok(m3 && near(m3[0].left + p3.d / 2, p3.cx, 1), "きらめきの円は玉と一緒に動く", { clip: m3, orb: p3.cx });
   const hostKids = await page.evaluate(() => [...document.documentElement.children].filter((e) => e !== __lhmg.orbEl && __lhmg.orbEl.contains(e)).length);
   ok(hostKids === 0, "玉の台は文書の直下に 1 つだけ");
@@ -197,8 +197,8 @@ const browser = await firefox.launch();
   await send(page, { type: "orb", on: true });
   const p = await probe(page, 0);
   ok(p.orbs.length === 1 && near(p.d, (30 * 1.35 + 4) * 2, 1), "玉の大きさの倍率 2 なら、直径はふつうの 2 倍で、玉は 1 つ", { n: p.orbs.length, d: p.d });
-  const m = arcs(p.ink.clip);
-  ok(m.length === 1 && near(m[0].left + p.d / 2, p.cx, 1), "きらめきの円も同じ大きさ", p.ink.clip);
+  const m = ((p.ink && p.ink.clip === 'none' && p.ink.radius === '50%' && p.ink.overflow === 'hidden') ? [{ left: p.ink.box[0], top: p.ink.box[1] + p.ink.box[2] / 2 }] : null);
+  ok(m.length === 1 && near(m[0].left + p.d / 2, p.cx, 1), "きらめきの丸い窓も同じ大きさ", p.ink.clip);
   await send(page, { type: "orb", on: false });
   await setCfg(page, { ...CFG, orbScale: 0.5 });
   await send(page, { type: "orb", on: true });
@@ -240,7 +240,7 @@ const browser = await firefox.launch();
       if (q) real.set(Math.round(q.left + scrollX) + "," + Math.round(q.top + scrollY), { ch: t.nodeValue[i], w: q.width, h: q.height });
     }
     let match = 0, size = 0;
-    const gl = [...ink.children];
+    const gl = [...ink.firstChild.children];
     for (const g of gl) {
       const k = real.get(Math.round(parseFloat(g.style.left)) + "," + Math.round(parseFloat(g.style.top)));
       range.selectNodeContents(g.firstChild);
@@ -323,7 +323,7 @@ const browser = await firefox.launch();
   await send(page, { type: "orb", on: true });
   const p = await probe(page, 0), pe = await probe(page, p.dur), pm = await probe(page, p.dur / 2);
   ok(pe.cx > p.cx && pm.cx > p.cx && pm.cx < pe.cx, "向きを左から右にすると、左端から右端へ動く", { from: p.cx, mid: pm.cx, to: pe.cx });
-  const mm = pm.ink && arcs(pm.ink.clip);
+  const mm = pm.ink && ((pm.ink && pm.ink.clip === 'none' && pm.ink.radius === '50%' && pm.ink.overflow === 'hidden') ? [{ left: pm.ink.box[0], top: pm.ink.box[1] + pm.ink.box[2] / 2 }] : null);
   ok(mm && near(mm[0].left + pm.d / 2, pm.cx, 1), "左から右でも、きらめきの円は玉と一緒に動く", { clip: mm, orb: pm.cx });
   await page.evaluate(() => __lhmg.orbEl.getAnimations({ subtree: true }).forEach((x) => x.play()));
   await page.waitForTimeout(Math.max(0, p.dur - p.dur / 2) + 400);
