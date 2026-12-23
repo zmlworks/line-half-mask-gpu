@@ -9,7 +9,7 @@
 
   const D = {
     mode: 0, ca: "#ffa000", cb: "#00288c", wa: 5, wb: 5,
-    speed: 10, aa: true, rot: true, rotSpeed: 5, solid: true, sc: "#006080", pa: true, pb: true, pc: false, eng: false, engRatio: 70, orbSpeed: 150, orbScale: 1.7, orbColor: "#ff5000", orbDir: "rtl", orbPause: 100, orbKind: "fill", orbFill: "#0000ff", orbAlpha: 80, orbOverlap: "half", orbDot: false, orbZoom: true, orbInk: false, orbHalf: false, orbAll: false, orbMag: 1,
+    speed: 10, aa: true, rot: true, rotSpeed: 5, solid: true, sc: "#006080", pa: true, pb: true, pc: false, eng: false, engRatio: 70, orbSpeed: 150, orbScale: 1.7, orbColor: "#ff5000", orbDir: "rtl", orbPause: 100, orbKind: "fill", orbFill: "#0000ff", orbAlpha: 80, orbOverlap: "half", orbDot: false, orbZoom: true, orbInk: false, orbHalf: false, orbAll: false, orbMag: 1, orbOrder: "down",
     rndFlow: false, rndRot: false, rndWander: false,
   };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -30,7 +30,7 @@
       eng: bool(c.eng, D.eng), engRatio: clamp(Math.round(num(c.engRatio, D.engRatio)), 50, 85),
       orbSpeed: clamp(Math.round(num(c.orbSpeed, D.orbSpeed)), 20, 5000), orbScale: clamp(Math.round(num(c.orbScale, D.orbScale) * 10) / 10, 0.5, 3), orbColor: color(c.orbColor, D.orbColor), orbDir: c.orbDir === "ltr" ? "ltr" : "rtl", orbPause: clamp(Math.round(num(c.orbPause, D.orbPause)), 0, 5000),
       orbKind: c.orbKind === "invert" ? "invert" : "fill", orbFill: color(c.orbFill, D.orbFill), orbAlpha: clamp(Math.round(num(c.orbAlpha, D.orbAlpha)), 5, 100),
-      orbOverlap: c.orbOverlap === "split" ? "split" : "half", orbDot: bool(c.orbDot, D.orbDot), orbInk: bool(c.orbInk, D.orbInk), orbHalf: bool(c.orbHalf, D.orbHalf), orbAll: bool(c.orbAll, D.orbAll), orbZoom: bool(c.orbZoom, D.orbZoom), orbMag: clamp(Math.round(num(c.orbMag, D.orbMag) * 10) / 10, 1, 2.5),
+      orbOverlap: c.orbOverlap === "split" ? "split" : "half", orbDot: bool(c.orbDot, D.orbDot), orbInk: bool(c.orbInk, D.orbInk), orbHalf: bool(c.orbHalf, D.orbHalf), orbAll: bool(c.orbAll, D.orbAll), orbOrder: c.orbOrder === "up" || c.orbOrder === "sentence" ? c.orbOrder : "down", orbZoom: bool(c.orbZoom, D.orbZoom), orbMag: clamp(Math.round(num(c.orbMag, D.orbMag) * 10) / 10, 1, 2.5),
       rndFlow: bool(c.rndFlow, D.rndFlow), rndRot: bool(c.rndRot, D.rndRot), rndWander: bool(c.rndWander, D.rndWander),
     };
   }

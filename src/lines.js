@@ -3,6 +3,7 @@
 // 句点: opt（{ view }）を渡すと、表示の範囲 view の中にある「。」「．」と、文の終わりの「.」（直後が空白か文字列の終わり。「...」の最後は除く）の
 // 四角（ビューポート座標）を、戻り値の配列の marks に入れる。数字の間の「.」は、直後が空白でないので対象にならない。
 // 字: opt.band（ビューポート座標の四角）を渡すと、その中に見えている字（空白以外）の四角と字と要素を chars に入れる（色反転の玉のきらめき）。
+// 文: opt.sent を渡すと、文ごとの行の横幅（{ r, left, right, top, bottom } の並び、行の順）を、見た目の順に並べて sents に入れる。
 // bands: 行ごとの上半分／下半分（割合 ratio）を、範囲 view の中の四角にして返す。
 (() => {
   if (globalThis.LineHalfMaskLines) return;
@@ -187,8 +188,56 @@
     }
   }
 
+  // 文（玉の「上から文単位で逆」）: opt.sent を渡すと、文ごとの「切れ」（文字ノードとその中の範囲）を sents に入れる。
+  // 文の終わりは、「。」「．」「！」「？」「!」「?」と、文の終わりの「.」（句点の印と同じ決め方。直後に閉じ括弧などが続くときは、その先が空白か文字列の終わりなら文の終わり）。
+  // すぐ後ろに続く同じ終わりの記号と閉じ括弧・閉じ引用符（」』）など）も同じ文に入れる。箱（段落・見出し・リストの項目など）が変わったところでも文を区切る。
+  const SENT_END = /[。．！？!?]|[.](?=[\s」』）)\]】〕〉》”’"]*(?:\s|$))/;
+  const SENT_TAIL = /[。．！？!?.」』）)\]】〕〉》”’"]/;
+
+  // 文字列の中で文が終わる位置（その位置の直前までが文）を ends に入れる。
+  function sentenceEnds(text, ends) {
+    for (let i = 0; i < text.length; i++) {
+      if (!SENT_END.test(text[i])) continue;
+      if (text[i] === "." && text[i - 1] === ".") continue;
+      let j = i + 1;
+      while (j < text.length && SENT_TAIL.test(text[j])) j++;
+      ends.push(j);
+      i = j - 1;
+    }
+  }
+
+  // 切れの並び pieces（DOM 順）から、文ごとの行の横幅を作る。lines は行（通し番号つき）。
+  function sentencesOf(pieces, lines) {
+    const out = [], range = document.createRange();
+    for (const pcs of pieces) {
+      const spans = new Map();
+      for (const p of pcs) {
+        range.setStart(p.node, p.start); range.setEnd(p.node, p.end);
+        for (const r of range.getClientRects()) {
+          if (r.width <= 0 || r.height <= 0) continue;
+          const cy = (r.top + r.bottom) / 2;
+          let best = null;
+          for (const l of lines) {
+            if (cy < l.top - 1 || cy > l.bottom + 1 || r.right <= l.left + 0.5 || r.left >= l.right - 0.5) continue;
+            if (p.clip && (r.right <= p.clip.left || r.left >= p.clip.right || r.bottom <= p.clip.top || r.top >= p.clip.bottom)) continue;
+            if (!best || Math.abs((l.top + l.bottom) / 2 - cy) < Math.abs((best.top + best.bottom) / 2 - cy)) best = l;
+          }
+          if (!best) continue;
+          const left = Math.max(r.left, best.left, p.clip ? p.clip.left : -Infinity), right = Math.min(r.right, best.right, p.clip ? p.clip.right : Infinity);
+          if (right - left < 0.5) continue;
+          const s = spans.get(best.row);
+          if (s) { s.left = Math.min(s.left, left); s.right = Math.max(s.right, right); }
+          else spans.set(best.row, { r: best.row, left, right, top: best.top, bottom: best.bottom });
+        }
+      }
+      if (spans.size) out.push([...spans.values()].sort((a, b) => a.r - b.r || a.left - b.left));
+    }
+    // 見た目の順（最初の行、左端）に並べる
+    return out.sort((a, b) => a[0].r - b[0].r || a[0].left - b[0].left);
+  }
+
   function collectLinesIn(opt) {
-    const marks = [], words = [], chars = [], range2 = opt ? document.createRange() : null;
+    const marks = [], words = [], chars = [], sent = { pieces: [], cur: null, box: null }, range2 = opt ? document.createRange() : null;
     if (!document.body) return Object.assign([], { marks, words, chars });
     const nodes = [];
     collectTextNodes(document.body, nodes);
@@ -210,6 +259,20 @@
       if (opt && opt.punct) scanMarks(node, el, list, c, opt.view, marks, range2);
       if (opt && opt.eng) scanWords(node, list, c, opt.view, words, range2);
       if (opt && opt.band) scanMarks(node, el, list, c, opt.band, chars, range2, CHAR, MAX_CHARS);
+      if (opt && opt.sent) {                       // 文の切れを、DOM 順に集める
+        if (sent.box !== info.box) { sent.cur = null; sent.box = info.box; }
+        const text = node.nodeValue, ends = [];
+        sentenceEnds(text, ends);
+        let start = 0;
+        for (const end of ends.concat([text.length])) {
+          if (end > start && text.slice(start, end).trim()) {
+            if (!sent.cur) sent.pieces.push(sent.cur = []);
+            sent.cur.push({ node, start, end, clip: c });
+          }
+          if (ends.indexOf(end) !== -1) sent.cur = null;   // 文の終わり
+          start = end;
+        }
+      }
       for (let i = 0; i < list.length; i++) {
         const r = list[i];
         if (r.width <= 0 || r.height <= 0) continue;
@@ -220,7 +283,8 @@
     for (const rects of groups.values()) {
       for (const l of clusterLines(rects)) lines.push(l);
     }
-    return Object.assign(numberRows(lines), { marks, words, chars });
+    const numbered = numberRows(lines);
+    return Object.assign(numbered, { marks, words, chars, sents: opt && opt.sent ? sentencesOf(sent.pieces, numbered) : [] });
   }
 
   function collectLines(isOwn, opt) {

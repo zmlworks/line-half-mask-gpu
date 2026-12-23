@@ -35,6 +35,7 @@ function show() {
   $("orbDir").value = cfg.orbDir;
   $("orbKind").value = cfg.orbKind;
   $("orbOverlap").value = cfg.orbOverlap;
+  $("orbOrder").value = cfg.orbOrder;
   $("rowOverlap").hidden = cfg.orbKind !== "invert";               // 重なりの扱いは色反転の玉だけ
   $("rowFill").hidden = cfg.orbKind !== "fill";                          // 玉の色は色指定の玉だけ
   $("rowInk").hidden = cfg.orbKind !== "invert";                         // 文字色を指定するかは色反転の玉だけ
@@ -60,7 +61,7 @@ document.onkeydown = (e) => {
 $("lock").onclick = () => ask({ type: "lock" }).then((s) => { showState(s); if (s && s.lock) close(); });
 $("pick").onclick = () => ask({ type: "pick" }).then((s) => { showState(s); if (s && s.pick) close(); });
 $("help").onclick = (e) => { e.preventDefault(); api.runtime.openOptionsPage(); close(); };
-["orbDir", "orbKind", "orbOverlap"].forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
+["orbDir", "orbKind", "orbOverlap", "orbOrder"].forEach((k) => { $(k).onchange = () => { cfg[k] = $(k).value; save(); }; });
 $("full").onclick = () => ask({ type: "fullscreen" }).then((s) => { showState(s); if (s && s.fs) close(); });
 $("mode").onchange = () => { cfg.mode = $("mode").checked ? 1 : 0; save(); };
 // 玉の動く速度のレバー: 動かしているあいだは数字だけ合わせ、離したときに保存する。
