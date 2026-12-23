@@ -122,6 +122,32 @@
     return box.animate(pts.map((p) => ({ transform: `translateX(${p.x - D / 2}px)`, offset: p.t })), timing);
   }
 
+  // 軽量モード（orbLite）の全行を隠すモード: 円の穴の代わりに、見えている窓の幅（D）の左右を 2 枚の四角い幕で覆う。
+  // 幕は重ね（restEl、全行の窓で切り抜き）の中に置き、左の幕は右端、右の幕は左端を窓の縁に合わせて、どちらも transform だけで動かす。
+  // 幕の縦は、流れている隙間（見えている帯 g.yA〜g.yB）だけ。その上下には、横に大きく伸びる板を置いて全行の残りを覆う。
+  // そのため、窓の外は全ての行が隠れ、窓の中は通常の窓のとおり行の半分だけが見える。
+  function cutCurtains(g, D, pts, timing) {
+    if (!restEl) return null;
+    restEl.replaceChildren();
+    const big = Math.ceil((innerWidth + innerHeight) * 1.5), mid = (b) => (b.top + b.bottom) / 2;
+    const top = snap(g.yA), h = snap(g.yB) - top, bg = restBg();
+    const box = document.createElement("div"), made = [];
+    box.style.cssText = `all:initial;position:absolute;left:0;top:${top}px;width:1px;height:${h}px;display:block`;
+    for (const [t, hh] of [[-big, big], [h, big]]) {            // 上下の板（左右にも広げる）
+      const d = document.createElement("div");
+      d.style.cssText = `all:initial;position:absolute;left:${-big}px;top:${t}px;width:${2 * big}px;height:${hh}px;display:block;background:${bg}`;
+      box.appendChild(d);
+    }
+    for (const side of [-1, 1]) {
+      const d = document.createElement("div");
+      d.style.cssText = `all:initial;position:absolute;left:${side < 0 ? -big : D / 2}px;top:0;width:${big - D / 2}px;height:${h}px;display:block;background:${bg};will-change:transform`;
+      box.appendChild(d);
+      made.push(d.animate(pts.map((p) => ({ transform: `translateX(${p.x + side * D / 2}px)`, offset: p.t })), timing));
+    }
+    restEl.appendChild(box);
+    return made;
+  }
+
   // 重ねの色。縞の板は動くので、玉と一緒に動く板に縞を使うと縞が流れて見える。縞の 2 色のうち暗いほう（単色モードならその色）。
   function restBg() {
     if (cfg.solid) return cfg.sc;
@@ -567,10 +593,22 @@
     for (const l of legs) { pts.push({ x: ltr ? l.left : l.right, t: acc / len }, { x: ltr ? l.right : l.left, t: (acc + l.right - l.left) / len }); acc += l.right - l.left; }
     const keys = (f, from, to) => [{ ...f(pts[0].x), opacity: 0, offset: 0 }, ...pts.slice(1, -1).map((p) => ({ ...f(p.x), offset: p.t })), { ...f(pts[pts.length - 1].x), opacity: 0, offset: 1 }]
       .concat([{ opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.94 }]).sort((a, b) => a.offset - b.offset);
-    const timing = { duration: T * 1000, easing: "linear", fill: "both" };
+    const timing = { duration: T * 1000, easing: cfg.orbLite ? `steps(${Math.max(1, Math.round(T * 15))}, end)` : "linear", fill: "both" };   // 軽量モードは 1 秒に 15 回ほど、区切って動かす
     const sweep = (i) => {
       const group = groups[i], frag = document.createDocumentFragment();
       let a0 = null;
+      if (cfg.orbLite) {                                       // 軽量モード: 印と幕だけを動かす
+        const w = Math.max(2, snap(4 / dpr())), m = document.createElement("div");   // 縦棒の印（画面の 4 画素の幅）。黒と白の縁で、どんな色の上でも見える
+        m.style.cssText = `all:initial;position:absolute;left:0;top:${g.yA}px;width:${w}px;height:${g.yB - g.yA}px;display:block;box-sizing:border-box;border:1px solid #fff;z-index:${Z + 1};will-change:transform;background:#000`;
+        a0 = m.animate(keys((x) => ({ transform: `translateX(${x - w / 2}px)` })), timing);
+        frag.appendChild(m);
+        let c0 = null;
+        if (cfg.orbAll) { restOn = true; measure(); c0 = cutCurtains(g, D, pts, timing); }
+        orbEl.replaceChildren(frag);
+        if (c0) for (const an of c0) { an.startTime = a0.startTime; an.play(); }
+        orbTimer = setTimeout(after, T * 1000);
+        return;
+      }
       // 色反転の玉は、2 つあっても 1 つの形（円の和）にして一度だけ重ねる。色指定の玉は 1 つずつ。
       for (const cs of inv ? [group] : group.map((c) => [c])) {
         const orb = document.createElement("div"), top = snap(Math.min(...cs) - D / 2), h = Math.max(...cs) - Math.min(...cs) + D;
@@ -633,7 +671,7 @@
         for (const a of c.src) { const an = c.cp.animate(a.effect.getKeyframes(), a.effect.getTiming()); an.startTime = a.startTime; if (a.playState === "paused") an.pause(); }
         stripeCopies.push(c);
       }
-      orbTimer = setTimeout(() => {
+      function after() {
         if (i + 1 < groups.length) return sweep(i + 1);        // 同じ隙間の次の玉（2 回に分けるとき）
         if (cfg.orbHalf && !again) {                          // 2 回ずつ動かす: 同じ隙間をもう一度同じように流す。あいだの間（orbPause）は、玉を消すだけで、上下とも覆わない
           if (cfg.orbPause > 0) { orbEl.replaceChildren(); clearHole(); if (cfg.orbAll) measure(); }
@@ -657,7 +695,8 @@
           setCoverage(coverage === "top" ? "bottom" : "top");  // 交替: 次の隙間は 1 行下
           nextPass(false);
         }, cfg.orbPause);
-      }, T * 1000);
+      };
+      orbTimer = setTimeout(after, T * 1000);
     };
     sweep(0);
   }
