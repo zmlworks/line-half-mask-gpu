@@ -84,7 +84,7 @@ const near = (a, b, d = 3) => Math.abs(a - b) <= d;
   const li = P.filter((p) => p.cy > 280 && p.cy < 320);
   ok(li.length === 2 && near(li[0].cy, 308) && near(li[1].cy, 293), "文単位: 句点のないリストの項目も、項目ごとに 1 つの文", li.map((p) => p.cy));
   const tail = P.filter((p) => near(p.cy, 256) || near(p.cy, 241));
-  ok(tail.length === 6, "文単位: 「3.5」「...」では文を区切らない（英文の行は 3 文）", tail.map((p) => `${p.cy}@${p.x0}-${p.x1}`));
+  ok(tail.length === 2, "文単位: 「3.5」「...」では文を区切らない（英文の最後の行「Tail 3.5 ok... done.」は 1 文。1.0.111 までは「.」ごとに区切っていたので 3 文＝6 回だった）", tail.map((p) => `${p.cy}@${p.x0}-${p.x1}`));
   const cs = cys(await trace({ orbOrder: "sentence" }, { x: 300, y: 150 }));
   ok(near(cs[0], 160), "文単位＋クリック: クリックした文から始まる", cs.slice(0, 3));
   const cs2 = cys(await trace({ orbOrder: "sentence" }, { x: 100, y: 250 }));
@@ -99,6 +99,28 @@ const near = (a, b, d = 3) => Math.abs(a - b) <= d;
   }
   const ua = await trace({ orbOrder: "up", orbAll: true, orbMag: 1.6 });
   ok(!ua.clipAnim && mono(cys(ua), -1), "上へ進む＋全行を隠すモード・虫眼鏡: clip-path のアニメーションはなく、上へ進む", { clip: ua.clipAnim });
+}
+// 3b. 1.0.112: 文単位の「.」の区切りは、句点の印（句点強調）と同じ決め方（直後が空白か文字列の終わりで、直前が「.」でない）
+{
+  const cases = [
+    ["バージョン 1.0.111 を使います。次の文です。", 2], ["円周率は 3.14 です。おわり。", 2], ["v1.0 と a.b です。次。", 2],
+    ["Hello world. Next one. Tail 3.5 ok... done.", 3], ["See example.com/a.b now. Ok", 2], ["Mr. Smith went. End", 3],
+    ["no space.here and. there", 2], ["Ends with period.", 1], ["Wait... really?! Yes.", 2],
+    ["終わり．次．", 2], ["本当に？ はい！ おわり。", 3], ["「引用した。」次は続く。", 2],
+    ["1.<b>0</b>.111 と <i>a.</i>b です。次。", 4], ["文の終わり。<b>次</b>の文。", 2],
+  ];
+  for (const [c, want] of cases) {
+    const html = `<!doctype html><meta charset=utf-8><style>body{margin:0;padding:20px;font:20px/40px "Noto Sans CJK JP",sans-serif}p{margin:0;width:3000px;white-space:pre}</style><p><span>${c}</span></p>`;
+    const { ctx, page } = await openPage(browser, { html, w: 3200, h: 300 });
+    const r = await page.evaluate(() => {
+      const L = LineHalfMaskLines.collectLines(() => false, { view: { left: 0, top: 0, right: 3200, bottom: 300 }, punct: true, sent: true });
+      return { marks: L.marks.map((m) => Math.round(m.left + m.width)), sents: L.sents.map((s) => Math.round(Math.max(...s.map((x) => x.right)))) };
+    });
+    await ctx.close();
+    // 句点の印は、どれかの文の終わりの位置か、その手前（閉じ括弧が続くときは文の終わりがその後ろ）にある
+    const marked = r.marks.every((m) => r.sents.some((x) => x >= m - 1));
+    ok(r.sents.length === want && marked, `文単位の区切り（1.0.112）: 「${c}」は ${want} 文で、区切りは句点の印と同じ`, r);
+  }
 }
 // 4. 設定の画面
 {

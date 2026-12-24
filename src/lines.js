@@ -189,16 +189,16 @@
   }
 
   // 文（玉の「上から文単位で逆」）: opt.sent を渡すと、文ごとの「切れ」（文字ノードとその中の範囲）を sents に入れる。
-  // 文の終わりは、「。」「．」「！」「？」「!」「?」と、文の終わりの「.」（句点の印と同じ決め方。直後に閉じ括弧などが続くときは、その先が空白か文字列の終わりなら文の終わり）。
+  // 文の終わりは、「。」「．」「！」「？」「!」「?」と、文の終わりの「.」（句点の印と同じ決め方。直後が空白か文字列の終わりで、直前が「.」でない。「1.0.111」「...」などでは区切らない）。
   // すぐ後ろに続く同じ終わりの記号と閉じ括弧・閉じ引用符（」』）など）も同じ文に入れる。箱（段落・見出し・リストの項目など）が変わったところでも文を区切る。
-  const SENT_END = /[。．！？!?]|[.](?=[\s」』）)\]】〕〉》”’"]*(?:\s|$))/;
+  const SENT_PUNCT = /[。．！？!?]/;
   const SENT_TAIL = /[。．！？!?.」』）)\]】〕〉》”’"]/;
 
   // 文字列の中で文が終わる位置（その位置の直前までが文）を ends に入れる。
   function sentenceEnds(text, ends) {
     for (let i = 0; i < text.length; i++) {
-      if (!SENT_END.test(text[i])) continue;
-      if (text[i] === "." && text[i - 1] === ".") continue;
+      const dot = text[i] === "." && (text[i + 1] === undefined || /\s/.test(text[i + 1])) && text[i - 1] !== ".";   // 「.」は句点の印と同じ決め方
+      if (!SENT_PUNCT.test(text[i]) && !dot) continue;
       let j = i + 1;
       while (j < text.length && SENT_TAIL.test(text[j])) j++;
       ends.push(j);
