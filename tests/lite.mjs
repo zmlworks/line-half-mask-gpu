@@ -161,7 +161,7 @@ async function scans(cfg, ms = 6000) {
 async function trace(cfg) {
   const { ctx, page } = await start({ orbSpeed: 3000, ...cfg }, { h: 700 });
   const log = []; let last = ""; const t0 = Date.now();
-  while (Date.now() - t0 < 40000) {
+  while (Date.now() - t0 < 60000) {
     const s = await page.evaluate(() => { const m = __lhmg.orbEl && __lhmg.orbEl.children[0]; if (!m) return null; const a = m.getAnimations()[0]; const q = m.getBoundingClientRect(); return a && a.startTime != null ? a.startTime + ":" + m.style.top : null; }, );
     const cy = await page.evaluate(() => { const m = __lhmg.orbEl && __lhmg.orbEl.children[0]; if (!m) return null; const q = m.getBoundingClientRect(); return Math.round(q.top + q.height / 2); });
     if (s && s !== last) { log.push(cy); last = s; }

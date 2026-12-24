@@ -1,4 +1,4 @@
-// 1.0.110 の確認: 全行隠しの重ねが残らないこと、半行ずつ＋全行隠しの間、進み方＋軽量＋全行隠しの幕、measure() の走査が 1 回であること。
+// 1.0.110 と 1.0.111 の確認: 全行隠しの重ねが残らないこと、半行ずつ＋全行隠しの間、進み方＋軽量＋全行隠しの幕、measure() の走査が 1 回であること。
 // 使い方: node tests/regression.mjs
 import { firefox, openPage, send, setCfg } from "./lib.mjs";
 
@@ -117,6 +117,50 @@ for (const [label, cfg] of [["通常", {}], ["軽量", { orbLite: true }], ["全
   }
   ok((await moving(page)) && counts.every((c) => c === 1), label + ": 玉が動いているあいだ、measure() 1 回の collectLines は 1 回", counts);
   await ctx.close();
+}
+
+
+// 5. 1.0.111: 単色モードでは縞の動きを止める（画面の大きさの板、will-change なし、アニメーションなし）。縞に戻す・全行・全画面では縞の動きが始まる
+const plate = (page) => page.evaluate(() => { const st = __lhmg.host && __lhmg.host.firstChild.firstChild; return st ? { inset: st.style.inset, left: st.style.left, wc: st.style.willChange, anims: st.getAnimations().length, big: st.offsetWidth > innerWidth || st.offsetHeight > innerHeight, bg: getComputedStyle(st).backgroundColor } : null; });
+{
+  const base = { solid: true, sc: "#006080" };
+  const { ctx, page } = await start(base);
+  await page.waitForTimeout(300);
+  let p = await plate(page);
+  ok(p && p.inset === "0px" && p.wc !== "transform" && p.anims === 0 && !p.big, "単色モード: 板は画面の大きさ（inset: 0）で、will-change も縞のアニメーションもない", p);
+  const steps = [
+    ["単色から縞へ", { solid: false }, true], ["縞から単色へ", { solid: true }, false],
+    ["単色のまま全行へ", { solid: true }, true, { type: "set", coverage: "full" }], ["全行から上下へ戻す", { solid: true }, false, { type: "set", coverage: "bottom" }],
+    ["単色のまま全画面へ", { solid: true }, true, { type: "fullscreen", on: true }], ["全画面を終える", { solid: true }, false, { type: "fullscreen", on: false }],
+  ];
+  for (const [label, c, stripe, msg] of steps) {
+    await setCfg(page, { speed: 0, rot: false, solid: true, sc: "#006080", ratio: 50, orbSpeed: 300, orbPause: 0, orbZoom: true, ...c });
+    if (msg) await send(page, msg);
+    await page.waitForTimeout(400);
+    p = await plate(page);
+    ok(p && (stripe ? p.anims > 0 && p.big && p.wc === "transform" : p.anims === 0 && !p.big && p.inset === "0px"), label + (stripe ? ": 縞の板と縞のアニメーションが始まる" : ": 縞のアニメーションが止まり、画面の大きさの板に戻る"), p);
+  }
+  await ctx.close();
+}
+
+// 6. 1.0.111: 全行隠し＋縞モードでは、重ね（restEl）に縞の板の写しがあり、板と開始時刻がそろっている。単色モードでは写しがない
+const restInfo = (page) => page.evaluate(() => {
+  const st = __lhmg.host.firstChild.firstChild, rest = [...document.documentElement.children].find((e) => e !== __lhmg.host && e !== __lhmg.orbEl && e.style.clipPath);
+  if (!rest) return null;
+  const cps = [...rest.querySelectorAll("div")].filter((d) => getComputedStyle(d).backgroundImage.includes("linear-gradient"));
+  const src = st.getAnimations().map((a) => a.startTime), tf = (e) => getComputedStyle(e).transform + "|" + getComputedStyle(e).backgroundImage;
+  return { copies: cps.length, synced: cps.length > 0 && cps.every((c) => c.getAnimations().length === src.length && c.getAnimations().every((a, i) => a.startTime === src[i])), same: cps.length > 0 && cps.every((c) => tf(c) === tf(st)), flat: [...rest.querySelectorAll("div")].some((d) => getComputedStyle(d).backgroundColor === "rgb(0, 96, 128)") };
+});
+for (const [label, cfg] of [["通常", {}], ["軽量", { orbLite: true }]]) {
+  for (const solid of [false, true]) {
+    const { ctx, page } = await start({ ...cfg, orbAll: true, solid, sc: "#006080", orbSpeed: 100 });
+    await send(page, { type: "orb", on: true });
+    ok(await waitRest(page), label + (solid ? "・単色" : "・縞") + "＋全行隠し: 重ねが出る");
+    await page.waitForTimeout(300);
+    const s = await restInfo(page);
+    ok(s && (solid ? s.copies === 0 && s.flat : s.copies > 0 && s.synced && s.same), label + (solid ? "・単色＋全行隠し: 重ねは単色の板で、縞の写しはない" : "・縞＋全行隠し: 重ねに縞の板の写しがあり、板と同じ見た目・同じ開始時刻で動く"), s);
+    await ctx.close();
+  }
 }
 
 await browser.close();
