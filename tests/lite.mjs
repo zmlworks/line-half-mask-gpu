@@ -108,7 +108,10 @@ async function motion(lite) {
     const rest = [...document.documentElement.children].find((e) => e !== __lhmg.host && e.style.clipPath && e.style.clipPath.includes("path"));
     const cs = [...rest.querySelectorAll("div")].filter((d) => d.getAnimations().length).map((d) => d.getBoundingClientRect());
     const lines = LineHalfMaskLines.collectLines(() => false).map((l) => ({ top: l.top + scrollY, bottom: l.bottom + scrollY }));
-    return { mx: q.left + q.width / 2, top: q.top, bottom: q.bottom, cs: cs.map((c) => ({ l: c.left, r: c.right, t: c.top, b: c.bottom })), lines };
+    const rows = new Map();
+    for (const l of LineHalfMaskLines.collectLines(() => false)) { if (!rows.has(l.row)) rows.set(l.row, []); rows.get(l.row).push(l); }
+    const hs = [...rows.values()].map((ls) => ls.reduce((m, l) => m + l.bottom - l.top, 0) / ls.length).sort((a, b) => a - b), lh = hs[hs.length >> 1];   // 玉の大きさ D を、本体と同じ決め方で出す
+    return { D: Math.round(lh * 1.35 + 4), mx: q.left + q.width / 2, top: q.top, bottom: q.bottom, cs: cs.map((c) => ({ l: c.left, r: c.right, t: c.top, b: c.bottom })), lines };
   });
   const buf = await page.screenshot();
   const px = await page.evaluate(async (b64) => { const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode(); const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const g = c.getContext("2d"); g.drawImage(img, 0, 0); return { w: c.width, d: [...g.getImageData(0, 0, c.width, c.height).data] }; }, buf.toString("base64"));
@@ -125,10 +128,10 @@ async function motion(lite) {
   const other = geo.lines.find((l) => l.top > geo.bottom + 40);
   let otherOpen = 0;
   for (let y = other.top + 2; y < other.bottom - 2; y += 2) for (let x = 60; x < 600; x += 3) if (!teal(x, y) && at(x, y)[0] > 200) otherOpen++;
-  ok(leftCov && rightCov && wr - wl > 20 && Math.abs((wl + wr) / 2 - geo.mx) < 3, "窓の左右の外側は幕で覆われ、窓の真ん中に印がある", { wl, wr, mx: geo.mx, leftCov, rightCov });
+  ok(leftCov && rightCov && Math.abs(wr - wl - geo.D) <= 2 && Math.abs((wl + wr) / 2 - geo.mx) < 3, "窓の左右の外側は幕で覆われ、窓の幅は玉の直径 D（±2 px）で、真ん中に印がある", { wl, wr, width: wr - wl, D: geo.D, mx: geo.mx, leftCov, rightCov });
   ok(openIn > (wr - wl) * 0.5, "窓の中の帯は隠れずに見えている", { openIn, width: wr - wl });
   ok(otherOpen === 0, "窓から離れたほかの行は、上下とも覆われている", { otherOpen });
-  await page.screenshot({ path: "/workspace/lhmg-1109/lite-all-test.png" });
+  await page.screenshot({ path: "/workspace/lhmg-1110/lite-all-test.png" });
   await ctx.close();
 }
 

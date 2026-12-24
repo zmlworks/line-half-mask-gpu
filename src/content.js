@@ -40,8 +40,7 @@
     if (host) host.remove();
     if (marksEl) marksEl.remove();
     marksEl = null;
-    restEl = null;
-    hideRest();
+    hideRest();                                   // 全行を隠すモードの重ねも外す
     host = wrap = stage = sim = span = null;
     removeEventListener("keydown", onKey, true);
     if (mo) { mo.disconnect(); mo = null; }
@@ -95,7 +94,7 @@
       css(restEl, "all:initial;position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;display:block;z-index:" + Z);
       document.documentElement.appendChild(restEl);
     }
-    restEl.style.setProperty("clip-path", `path('${pathOf(span ? span.full : [], [])}')`, "important");
+    setClip(restEl, `path('${pathOf(span ? span.full : [], [])}')`);
   }
 
   function hideRest() {
@@ -129,7 +128,7 @@
   function cutCurtains(g, D, pts, timing) {
     if (!restEl) return null;
     restEl.replaceChildren();
-    const big = Math.ceil((innerWidth + innerHeight) * 1.5), mid = (b) => (b.top + b.bottom) / 2;
+    const big = Math.ceil((innerWidth + innerHeight) * 1.5);
     const top = snap(g.yA), h = snap(g.yB) - top, bg = restBg();
     const box = document.createElement("div"), made = [];
     box.style.cssText = `all:initial;position:absolute;left:0;top:${top}px;width:1px;height:${h}px;display:block`;
@@ -140,7 +139,7 @@
     }
     for (const side of [-1, 1]) {
       const d = document.createElement("div");
-      d.style.cssText = `all:initial;position:absolute;left:${side < 0 ? -big : D / 2}px;top:0;width:${big - D / 2}px;height:${h}px;display:block;background:${bg};will-change:transform`;
+      d.style.cssText = `all:initial;position:absolute;left:${side < 0 ? -big : 0}px;top:0;width:${big}px;height:${h}px;display:block;background:${bg};will-change:transform`;
       box.appendChild(d);
       made.push(d.animate(pts.map((p) => ({ transform: `translateX(${p.x + side * D / 2}px)`, offset: p.t })), timing));
     }
@@ -161,9 +160,13 @@
     hideRest();
   }
 
+  // clip-path を、いまの値と違うときだけ書き換える（同じなら、切り抜きを作り直させない）。
+  const lastClip = new WeakMap();
+  const setClip = (el, v) => { if (lastClip.get(el) === v) return; lastClip.set(el, v); el.style.setProperty("clip-path", v, "important"); };
+
   function applyClip() {
     if (!host) return;
-    host.style.setProperty("clip-path", fs ? "none" : `path('${pathOf(span ? span.rects : [], span ? span.holes : [])}')`, "important");
+    setClip(host, fs ? "none" : `path('${pathOf(span ? span.rects : [], span ? span.holes : [])}')`);
   }
 
   // 窓は時計回り、穴は反時計回り（nonzero の塗りで、窓の中の穴が抜ける）。穴は必ず窓の中だけにする。
@@ -220,7 +223,7 @@
       }
     }
     marksEl.replaceChildren(frag);
-    marksEl.style.zIndex = cfg.orbAll && !restWanted() ? Z - 1 : Z;   // 全行を隠すモードで重ねが出ているあいだは、印を窓の上・重ねの下に置き、円の中では通常どおり見せる          // 全行を隠すモードでは、句点の印も窓の下に置き、玉のところだけ見せる
+    marksEl.style.zIndex = cfg.orbAll && !restWanted() ? Z - 1 : Z;   // 全行を隠すモードで重ねが出ていないあいだ（間・止めているあいだ）は、印を窓の下に置く。重ねが出ているあいだは窓の上・重ねの下で、円（窓）の中では通常どおり見せる
   }
 
   // 画面の上下 1 画面ぶんまでの行を測る（行番号は文書の最初から通し）。
@@ -233,14 +236,14 @@
     const rest = restWanted();
     const cov = orbWait || (cfg.orbAll && !rest) ? "full" : coverage;   // 次の行までの間と、全行を隠すモード（orbAll）で玉が動いていないあいだは、上下とも覆う
     const punct = cfg.pa || cfg.pb || cfg.pc, eng = cfg.eng && cov !== "full", sent = orbOn && cfg.orbOrder === "sentence";
-    const lines = L.collectLines(own, punct || eng || sent ? { view, punct, eng, sent } : null);
+    const lines = L.collectLines(own, punct || eng || sent || orbOn ? { view, punct, eng, sent, band: orbOn ? view : null } : null);   // 玉が動くあいだは、長い空白を飛ぶための字の位置も同じ走査で集める
     const bands = L.bands(lines, view, cov, ratio);
     const rects = bands.map((b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) }));
     const marks = lines.marks.map((m) => ({ x: m.left + sx, y: m.top + sy, w: m.width, h: m.height, ch: m.ch, el: m.el }));
     const holes = cfg.pc ? holesOf(marks, rects) : [];
     const rows = orbOn ? lines.map((l) => ({ row: l.row, left: l.left + sx, top: l.top + sy, right: l.right + sx, bottom: l.bottom + sy })) : null;
     const sents = sent ? lines.sents.map((ss) => ss.map((s) => ({ r: s.r, left: s.left + sx, right: s.right + sx, top: s.top + sy, bottom: s.bottom + sy }))) : null;   // 文ごとの行の横幅（文書の座標）
-    const chars = orbOn ? L.collectLines(own, { band: view }).chars.map((c) => ({ left: c.left + sx, right: c.left + c.width + sx, top: c.top + sy, bottom: c.top + c.height + sy, em: parseFloat(getComputedStyle(c.el).fontSize) || c.height })) : null;   // 長い空白を飛ぶために、字の位置
+    const chars = orbOn ? lines.chars.map((c) => ({ left: c.left + sx, right: c.left + c.width + sx, top: c.top + sy, bottom: c.top + c.height + sy, em: parseFloat(getComputedStyle(c.el).fontSize) || c.height })) : null;   // 長い空白を飛ぶために、字の位置
     if (eng) {                                   // 英文の単語: 境目を動かす。足す帯は窓と同じ向き、外す帯は穴と同じ逆向き
       const eb = L.englishBands(lines, lines.words, cov, ratio, cfg.engRatio), doc = (b) => ({ x: snap(b.left + sx), y: snap(b.top + sy), w: snap(b.width), h: snap(b.height) });
       for (const b of eb.add) rects.push(doc(b));
@@ -407,19 +410,14 @@
     if (cfg.orbOrder === "up") return nextUp(first, at);
     if (cfg.orbOrder === "sentence") return nextSent(first, at);
     if (!orbOn || !span || !span.lines) return stopOrb(true);
-    const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100, rows = new Map();
-    for (const l of span.lines) { if (!rows.has(l.row)) rows.set(l.row, []); rows.get(l.row).push(l); }
-    const hs = [...rows.values()].map((ls) => boxOf(ls).h).sort((p, q) => p - q), lh = hs[hs.length >> 1];   // ふつうの行の高さ（中央値）
-    const near = (a) => Math.hypot(Math.max(a.left - at.x, 0, at.x - a.right), Math.max(a.top - at.y, 0, at.y - a.bottom));
-    let from = -Infinity, upper = true;
+    const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100, rows = rowsOf(), lh = medianH(rows);
+    let from = -Infinity;
     if (first && at) {
-      let best = Infinity;
-      for (const [r, ls] of rows) {
-        const a = boxOf(ls), d = near(a);
-        if (a.bottom <= sy || a.top >= sy + H || d >= best) continue;
-        best = d; from = r; upper = at.y < (a.top + a.bottom) / 2;
+      const c = nearestRow(rows, at, sy, H);
+      if (c) {
+        from = c.row;
+        if (!c.upper) { first = false; orbRow = from; }
       }
-      if (!upper) { first = false; orbRow = from; }
     }
     for (const r of [...rows.keys()].sort((p, q) => p - q)) {
       if (r < orbRow || r < from) continue;
@@ -445,6 +443,17 @@
   // sa・sb は、その行で玉が流れる横幅（文単位のときだけ。なければ行の幅）。
   // 下へ進むときの流れ方と同じで、行と行のあいだの位置では上の行の下半分と下の行の上半分が見え、1 行だけの位置ではその半分が見える。
   const rowsOf = () => { const rows = new Map(); for (const l of span.lines) { if (!rows.has(l.row)) rows.set(l.row, []); rows.get(l.row).push(l); } return rows; };
+  const medianH = (rows) => { const hs = [...rows.values()].map((ls) => boxOf(ls).h).sort((p, q) => p - q); return hs[hs.length >> 1]; };   // ふつうの行の高さ（中央値）
+  // クリックした点 at にいちばん近い、画面の中の行 { row, upper }（点がその行の真ん中より上なら upper）。なければ null。
+  function nearestRow(rows, at, sy, H) {
+    let best = Infinity, hit = null;
+    for (const [row, ls] of rows) {
+      const a = boxOf(ls), d = Math.hypot(Math.max(a.left - at.x, 0, at.x - a.right), Math.max(a.top - at.y, 0, at.y - a.bottom));
+      if (a.bottom <= sy || a.top >= sy + H || d >= best) continue;
+      best = d; hit = { row, upper: at.y < (a.top + a.bottom) / 2 };
+    }
+    return hit;
+  }
   const below = (a, b) => !!a && !!b && b.top > a.top + (a.bottom - a.top) / 2;   // b が a の真下にある
 
   // 上へ進む: 下から上へ、行の下半分 → 行と行のあいだ → … → 一番上の行の上半分。
@@ -503,22 +512,14 @@
   function nextUp(first, at) {
     if (!orbOn || !span || !span.lines) return stopOrb(true);
     const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100, rows = rowsOf();
-    const hs = [...rows.values()].map((ls) => boxOf(ls).h).sort((p, q) => p - q), lh = hs[hs.length >> 1];
+    const lh = medianH(rows);
     const seq = upSeq(rows, sy, H);
     let k = 0;
     if (first) {
-      if (at) {                                                // いちばん近い見えている行。上半分なら、その行の上半分（上の行とのあいだ）、下半分なら、その行の下半分（下の行とのあいだ）から
-        const near = (a) => Math.hypot(Math.max(a.left - at.x, 0, at.x - a.right), Math.max(a.top - at.y, 0, at.y - a.bottom));
-        let best = Infinity, from = null, upper = true;
-        for (const r of [...rows.keys()].sort((p, q) => p - q)) {
-          const a = boxOf(rows.get(r)), d = near(a);
-          if (a.bottom <= sy || a.top >= sy + H || d >= best) continue;
-          best = d; from = r; upper = at.y < (a.top + a.bottom) / 2;
-        }
-        if (from != null) {
-          const i = upper ? seq.findIndex((p) => p.b === from) : seq.findIndex((p) => p.a === from);
-          if (i >= 0) k = i;
-        }
+      const c = at && nearestRow(rows, at, sy, H);              // いちばん近い見えている行。上半分なら、その行の上半分（上の行とのあいだ）、下半分なら、その行の下半分（下の行とのあいだ）から
+      if (c) {
+        const i = c.upper ? seq.findIndex((p) => p.b === c.row) : seq.findIndex((p) => p.a === c.row);
+        if (i >= 0) k = i;
       }
     } else if (orbNext === "end") return stopOrb(true);
     else if (orbNext) {
@@ -535,7 +536,7 @@
   function nextSent(first, at) {
     if (!orbOn || !span || !span.lines || !span.sents) return stopOrb(true);
     const sx = scrollX, sy = scrollY, W = innerWidth, H = innerHeight, frac = ratio / 100, rows = rowsOf(), S = span.sents;
-    const hs = [...rows.values()].map((ls) => boxOf(ls).h).sort((p, q) => p - q), lh = hs[hs.length >> 1];
+    const lh = medianH(rows);
     let si = 0, pi = 0;
     if (first) {
       if (at) {                                                // クリックした点を含む（いちばん近い）文から
@@ -591,7 +592,7 @@
     // 動きの位置と時刻。区間の中は一定の速さ、長い空白は同じ時刻の 2 つのキーフレームで飛ぶ。
     const pts = []; let acc = 0;
     for (const l of legs) { pts.push({ x: ltr ? l.left : l.right, t: acc / len }, { x: ltr ? l.right : l.left, t: (acc + l.right - l.left) / len }); acc += l.right - l.left; }
-    const keys = (f, from, to) => [{ ...f(pts[0].x), opacity: 0, offset: 0 }, ...pts.slice(1, -1).map((p) => ({ ...f(p.x), offset: p.t })), { ...f(pts[pts.length - 1].x), opacity: 0, offset: 1 }]
+    const keys = (f) => [{ ...f(pts[0].x), opacity: 0, offset: 0 }, ...pts.slice(1, -1).map((p) => ({ ...f(p.x), offset: p.t })), { ...f(pts[pts.length - 1].x), opacity: 0, offset: 1 }]
       .concat([{ opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.94 }]).sort((a, b) => a.offset - b.offset);
     const timing = { duration: T * 1000, easing: cfg.orbLite ? `steps(${Math.max(1, Math.round(T * 15))}, end)` : "linear", fill: "both" };   // 軽量モードは 1 秒に 15 回ほど、区切って動かす
     const sweep = (i) => {
@@ -673,7 +674,7 @@
       }
       function after() {
         if (i + 1 < groups.length) return sweep(i + 1);        // 同じ隙間の次の玉（2 回に分けるとき）
-        if (cfg.orbHalf && !again) {                          // 2 回ずつ動かす: 同じ隙間をもう一度同じように流す。あいだの間（orbPause）は、玉を消すだけで、上下とも覆わない
+        if (cfg.orbHalf && !again) {                          // 半行ずつモード: 同じ隙間をもう一度同じように流す。1 回目と 2 回目のあいだの間（orbPause）は、玉を消すだけ。全行を隠すモード（orbAll）でなければ交互の半分のまま、orbAll なら重ねを外して全ての行を覆う
           if (cfg.orbPause > 0) { orbEl.replaceChildren(); clearHole(); if (cfg.orbAll) measure(); }
           orbTimer = setTimeout(() => runPass(r, lh, g, true), cfg.orbPause);
           return;
