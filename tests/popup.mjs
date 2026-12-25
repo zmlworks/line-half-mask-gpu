@@ -109,9 +109,9 @@ last = await page.evaluate(() => __saved.at(-1));
 ok(last.solid === true && last.sc === "#112233" && !("alpha" in last), "単色モードと色が保存される（濃さは保存しない）", last);
 await page.uncheck("#solid");
 
-// 句点を目立たせる: A・B・C は別々のチェックボックスで、最初は A・B がオン（1.0.102）
-ok(await page.isChecked("#pa") && await page.isChecked("#pb") && !(await page.isChecked("#pc")) && await page.locator("#punct, #pmode").count() === 0 && !(await page.locator("h2").allTextContents()).some((t) => t.includes("句点") && t.includes("試験")), "句点を目立たせる: A・B・C の 3 つのチェックボックスで、最初は A・B がオン、見出しに「試験」は無い");
-await page.uncheck("#pb"); await page.check("#pc");
+// 句点を目立たせる: A・B・C は別々のチェックボックスで、最初は全てオフ（1.0.113 から。1.0.102〜1.0.112 は A・B がオン）
+ok(!(await page.isChecked("#pa")) && !(await page.isChecked("#pb")) && !(await page.isChecked("#pc")) && await page.locator("#punct, #pmode").count() === 0 && !(await page.locator("h2").allTextContents()).some((t) => t.includes("句点") && t.includes("試験")), "句点を目立たせる: A・B・C の 3 つのチェックボックスで、最初は全てオフ、見出しに「試験」は無い");
+await page.check("#pa"); await page.check("#pc");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.pa === true && last.pb === false && last.pc === true, "A と C を組み合わせて保存できる", last);
 await page.check("#pb");
@@ -164,15 +164,15 @@ ok((await page.evaluate(() => __saved.at(-1))).orbColor === "#00ff00", "色反�
 await page.fill("#orbColorR", "255"); await page.dispatchEvent("#orbColorR", "change"); await page.fill("#orbColorG", "80"); await page.dispatchEvent("#orbColorG", "change");
 await page.uncheck("#orbInk");
 ok(!(await page.isVisible("#rowSpark")) && (await page.evaluate(() => __saved.at(-1))).orbInk === false, "「文字色を指定」をオフに戻すと、文字色の欄は隠れる");
-ok((await page.inputValue("#orbOverlap")) === "half" && !(await page.isChecked("#orbDot")), "重なりの既定は上下の半円。中心の点は既定でオフ");
+ok((await page.inputValue("#orbOverlap")) === "half" && (await page.isChecked("#orbDot")), "重なりの既定は上下の半円。中心の点は既定でオン（1.0.113 から）");
 await page.selectOption("#orbOverlap", "split"); await page.dispatchEvent("#orbOverlap", "change");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbOverlap === "split", "重なりの扱い（2 回に分ける）が保存される", last.orbOverlap);
 await page.selectOption("#orbOverlap", "half"); await page.dispatchEvent("#orbOverlap", "change");
-await page.check("#orbDot");
-last = await page.evaluate(() => __saved.at(-1));
-ok(last.orbDot === true, "中心の点が保存される");
 await page.uncheck("#orbDot");
+last = await page.evaluate(() => __saved.at(-1));
+ok(last.orbDot === false, "中心の点を外すと保存される");
+await page.check("#orbDot");
 await page.selectOption("#orbKind", "fill"); await page.dispatchEvent("#orbKind", "change");
 last = await page.evaluate(() => __saved.at(-1));
 ok(last.orbKind === "fill" && (await vis()) === "false,true,true", "色指定にすると、重なりの欄が隠れ、玉の色ときらめきの色の欄が出る", { kind: last.orbKind, vis: await vis() });
@@ -235,10 +235,10 @@ ok(!(await page.isChecked("#orbHalf")) && await page.isVisible("#orbHalf") && (a
 await page.check("#orbHalf");
 ok((await page.evaluate(() => __saved.at(-1))).orbHalf === true, "半行ずつモードが保存される");
 await page.uncheck("#orbHalf");
-ok(!(await page.isChecked("#orbAll")) && await page.isVisible("#orbAll") && (await page.locator("#orbAll").locator("xpath=..").innerText()).trim() === "全行を隠して、玉のところだけ見せる", "「全行を隠して、玉のところだけ見せる」があり、最初はオフ");
-await page.check("#orbAll");
-ok((await page.evaluate(() => __saved.at(-1))).orbAll === true, "全行を隠すモードが保存される");
+ok((await page.isChecked("#orbAll")) && await page.isVisible("#orbAll") && (await page.locator("#orbAll").locator("xpath=..").innerText()).trim() === "全行を隠して、玉のところだけ見せる", "「全行を隠して、玉のところだけ見せる」があり、最初はオン（1.0.113 から）");
 await page.uncheck("#orbAll");
+ok((await page.evaluate(() => __saved.at(-1))).orbAll === false, "全行を隠すモードを外すと保存される");
+await page.check("#orbAll");
 ok((await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), "横にはみ出さない", await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]));
 
 await page.screenshot({ path: path.join(root, "screenshots/popup-fill.png"), fullPage: true });      // 色指定

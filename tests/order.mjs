@@ -130,7 +130,7 @@ const near = (a, b, d = 3) => Math.abs(a - b) <= d;
   await page.goto("file://" + path.join(root, "src/popup.html"));
   await page.waitForTimeout(300);
   const opts = await page.locator("#orbOrder option").allTextContents();
-  ok((await page.inputValue("#orbOrder")) === "down" && JSON.stringify(opts) === JSON.stringify(["下へ進む", "上へ進む", "上から文単位で逆"]), "設定の画面: 「玉の進み方」は最初「下へ進む」", opts);
+  ok((await page.inputValue("#orbOrder")) === "sentence" && JSON.stringify(opts) === JSON.stringify(["下へ進む", "上へ進む", "上から文単位で逆"]), "設定の画面: 「玉の進み方」は最初「上から文単位で逆」（1.0.113 から。保存がないとき）", opts);
   ok((await page.locator("#orbOrder").locator("xpath=..").innerText()).includes("玉の進み方"), "設定の画面: 見出しは「玉の進み方」");
   await page.selectOption("#orbOrder", "sentence");
   ok((await page.evaluate(() => __saved.at(-1))).orbOrder === "sentence", "設定の画面: 選ぶと保存される");

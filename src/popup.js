@@ -1,7 +1,7 @@
 // 設定の画面。縞の設定は storage に保存し、開いているタブへすぐ反映する。マスクの操作はいまのタブだけ（background 経由）。
 const api = globalThis.browser || globalThis.chrome;
 const E = StripeWanderEngine, $ = (id) => document.getElementById(id);
-const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale", "orbMag", "orbPause", "orbAlpha"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng", "orbDot", "orbZoom", "orbInk", "orbHalf", "orbAll", "orbLite"], COL = ["ca", "cb", "sc", "orbColor", "orbFill"], RGB = ["R", "G", "B"];
+const NUM = ["wa", "wb", "speed", "rotSpeed", "orbSpeed", "orbScale", "orbMag", "orbPause", "orbAlpha"], CHK = ["aa", "rot", "rndFlow", "rndRot", "rndWander", "solid", "pa", "pb", "pc", "eng", "orbDot", "orbZoom", "orbInk", "orbHalf", "orbAll", "orbPastel", "orbLite"], COL = ["ca", "cb", "sc", "orbColor", "orbFill"], RGB = ["R", "G", "B"];
 const INV = { full: "off", off: "full", top: "bottom", bottom: "top" }, NAME = { off: "オフ", full: "オン（全行）", top: "上半分から交互", bottom: "下半分から交互" };
 let cfg = Object.assign(E.defaults(), { ratio: 50 }), cur = null;
 
@@ -76,5 +76,6 @@ COL.forEach((k) => RGB.forEach((c) => { $(k + c).onchange = () => {
 }; }));
 $("engRatio").onchange = () => { cfg.engRatio = $("engRatio").value; save(); };
 $("ratio").onchange = () => { cfg.ratio = $("ratio").value; save(); };
-api.storage.local.get("lhmg").then((r) => { cfg = Object.assign(E.normalize(r.lhmg), { ratio: clampRatio(r.lhmg && r.lhmg.ratio) }); show(); });
+api.storage.local.get("lhmg").then((r) => { cfg = Object.assign(r.lhmg && Object.keys(r.lhmg).length ? E.normalize(r.lhmg) : E.defaults(), { ratio: clampRatio(r.lhmg && r.lhmg.ratio) });   // 保存がなければ新しい既定
+  show(); });
 ask({ type: "get" }).then(showState);
